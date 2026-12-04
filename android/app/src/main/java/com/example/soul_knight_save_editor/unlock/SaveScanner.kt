@@ -28,7 +28,7 @@ object SaveLayout {
         return source.filename.matchEntire(path.substringAfterLast('/'))?.groupValues?.get(1)
     }
     fun root(packageName: String, user: Int): String {
-        require(packagePattern.matches(packageName) && user >= 0) { "包名或 Android 用户编号无效" }
+        require(packagePattern.matches(packageName) && user >= 0) { "Invalid package name or Android user ID" }
         return "/data/user/$user/$packageName"
     }
 }
@@ -63,11 +63,11 @@ object SaveScanner {
         strategy: ChannelSearchStrategy = access.searchStrategy(target.packageName)): SaveSnapshot {
         val root = SaveLayout.root(target.packageName, target.user)
         val paths = listOfNotNull(target.prefs, target.game) + target.items + target.statistics + target.weaponSkins
-        require(paths.isNotEmpty() && paths.size <= 128 && paths.distinct().size == paths.size) { "存档位置记录无效，请重新查找" }
+        require(paths.isNotEmpty() && paths.size <= 128 && paths.distinct().size == paths.size) { "The save location record is invalid. Search again" }
         fun validate(path: String, source: SaveSource) {
             val query = strategy.source(source)
             require(query.containsPath(root, path) && SaveLayout.editablePath.matches(path) &&
-                source.filename.matches(path.substringAfterLast('/')) && query.matchesFilename(path.substringAfterLast('/'))) { "存档位置不属于当前版本，请重新查找" }
+                source.filename.matches(path.substringAfterLast('/')) && query.matchesFilename(path.substringAfterLast('/'))) { "The save location does not belong to the current version. Search again" }
         }
         target.prefs?.let { validate(it, SaveSource.PREFS) }
         target.game?.let { validate(it, SaveSource.GAME) }
@@ -75,51 +75,51 @@ object SaveScanner {
         target.statistics.forEach { validate(it, SaveSource.STATISTIC) }
         target.weaponSkins.forEach { validate(it, SaveSource.WEAPON_SKINS) }
         access.stop(target.packageName, target.user)
-        require(access.exists(root)) { "当前游戏版本已不存在，请重新查找" }
+        require(access.exists(root)) { "The current game version no longer exists. Search again" }
         // A game launch may migrate a legacy shard to .new after this bookmark was created.
         // Recheck bounded names for the selected account before trusting its saved locations.
         listOf(SaveSource.ITEM to target.items, SaveSource.STATISTIC to target.statistics,
             SaveSource.WEAPON_SKINS to target.weaponSkins).forEach { (source, pinned) ->
             val listed = access.list(root, source)
-            require(listed.size <= 128 && listed.distinct().size == listed.size) { "当前候选文件过多或重复，请重新查找" }
+            require(listed.size <= 128 && listed.distinct().size == listed.size) { "Too many candidate files, or duplicates. Search again" }
             val query = strategy.source(source)
             val found = listed.filter { source.filename.matches(it.substringAfterLast('/')) }.onEach { path ->
-                require(query.containsPath(root, path) && SaveLayout.editablePath.matches(path)) { "存档位置不属于当前版本，请重新查找" }
+                require(query.containsPath(root, path) && SaveLayout.editablePath.matches(path)) { "The save location does not belong to the current version. Search again" }
             }.filter { query.matchesFilename(it.substringAfterLast('/')) }
                 .filter { SaveLayout.account(it, source) == target.account }.toSet()
             val expected = pinned.filter { SaveLayout.account(it, source) == target.account }.toSet()
-            require(found == expected) { "所选账号的存档位置或新旧格式已变化，请重新查找后再编辑" }
+            require(found == expected) { "The save location or old/new format for the selected account has changed. Search again before editing" }
         }
         val snapshot = SaveSnapshot(target.packageName, target.user, target.prefs?.let(access::read), target.game?.let(access::read),
             target.items.map(access::read), target.statistics.map(access::read), target.weaponSkins.map(access::read))
         SaveReadConsistency.verify(target.packageName, target.user, snapshot.files, access::stop, access::read)
-        if (target.prefsHasAccount) require(snapshot.prefs?.let { target.account in UnlockEngine.accounts(it.bytes) } == true) { "存档账号已改变，请重新查找并选择账号" }
-        require(target.account in EditEngine.accounts(snapshot)) { "存档账号已改变，请重新查找" }
+        if (target.prefsHasAccount) require(snapshot.prefs?.let { target.account in UnlockEngine.accounts(it.bytes) } == true) { "The save account has changed. Search again and select an account" }
+        require(target.account in EditEngine.accounts(snapshot)) { "The save account has changed. Search again" }
         return snapshot
     }
     fun scan(access: SaveScanAccess, packageName: String, user: Int,
         strategy: ChannelSearchStrategy = access.searchStrategy(packageName)): SaveSnapshot {
         val root = SaveLayout.root(packageName, user)
         access.stop(packageName, user)
-        require(access.exists(root)) { "未找到所选版本的数据，请切换游戏版本，或扫描全部游戏版本后再读取。" }
+        require(access.exists(root)) { "No data was found for the selected version. Switch game versions, or scan all game versions and load again." }
         fun files(source: SaveSource): List<String> {
             val query = strategy.source(source)
             val candidates = access.list(root, source)
-            require(candidates.size <= 128) { "候选文件过多，暂不自动选择" }
-            require(candidates.distinct().size == candidates.size) { "扫描列表含重复路径" }
+            require(candidates.size <= 128) { "Too many candidate files; no automatic selection" }
+            require(candidates.distinct().size == candidates.size) { "The scan list contains duplicate paths" }
             return candidates.filter { source.filename.matches(it.substringAfterLast('/')) }.onEach { path ->
-                require(query.containsPath(root, path) && SaveLayout.editablePath.matches(path)) { "扫描路径超出目标应用范围" }
+                require(query.containsPath(root, path) && SaveLayout.editablePath.matches(path)) { "The scan path is outside the target app's scope" }
             }.filter { query.matchesFilename(it.substringAfterLast('/')) }
         }
         val gamePaths = files(SaveSource.GAME)
-        require(gamePaths.size <= 1) { "找到多份 game.data，无法确定当前使用哪份，已保持只读" }
+        require(gamePaths.size <= 1) { "Multiple game.data files were found, so the active one cannot be determined; staying read-only" }
         val game = gamePaths.singleOrNull()?.let(access::read)
         val items = files(SaveSource.ITEM).map(access::read)
         val statistics = files(SaveSource.STATISTIC).map(access::read)
         val weaponSkins = files(SaveSource.WEAPON_SKINS).map(access::read)
         val prefs = files(SaveSource.PREFS).map(access::read).filter { UnlockEngine.recognizesPrefs(it.bytes) }
-        require(prefs.size <= 1) { "找到多份包含角色特征的 XML，暂不自动选择" }
-        require(prefs.isNotEmpty() || items.isNotEmpty() || statistics.isNotEmpty() || weaponSkins.isNotEmpty()) { "尚未识别到角色、物品、统计或武器皮肤存档，请检查渠道包名与本地存档" }
+        require(prefs.size <= 1) { "Multiple XML files with hero signatures were found; no automatic selection" }
+        require(prefs.isNotEmpty() || items.isNotEmpty() || statistics.isNotEmpty() || weaponSkins.isNotEmpty()) { "No hero, item, statistics, or weapon skin save has been detected yet. Check the channel package name and the local save" }
         return SaveSnapshot(packageName, user, prefs.singleOrNull(), game, items, statistics, weaponSkins).also {
             SaveReadConsistency.verify(packageName, user, it.files, access::stop, access::read)
         }

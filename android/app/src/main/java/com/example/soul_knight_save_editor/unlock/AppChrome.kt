@@ -57,7 +57,7 @@ import com.example.soul_knight_save_editor.R
             }
             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("骑士档案馆", fontSize = font.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text("Knight's Archive", fontSize = font.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
                     if (compact && mode != null) Text(" · $modeText", fontSize = 10.sp, maxLines = 1)
                 }
@@ -65,9 +65,9 @@ import com.example.soul_knight_save_editor.R
             }
             if (mode != null) {
                 if (page == AssistantPage.WORKSPACE) {
-                    TextButton(onGuide, enabled = !busy, modifier = Modifier.width(46.dp), contentPadding = PaddingValues(2.dp)) { Text("模式", fontSize = 12.sp) }
-                    TextButton(onSettings, enabled = !busy, modifier = Modifier.width(46.dp), contentPadding = PaddingValues(2.dp)) { Text("设置", fontSize = 12.sp) }
-                } else TextButton(onBack, enabled = !busy, modifier = Modifier.width(46.dp), contentPadding = PaddingValues(2.dp)) { Text("返回", fontSize = 12.sp) }
+                    TextButton(onGuide, enabled = !busy, modifier = Modifier.width(46.dp), contentPadding = PaddingValues(2.dp)) { Text("Mode", fontSize = 12.sp) }
+                    TextButton(onSettings, enabled = !busy, modifier = Modifier.width(46.dp), contentPadding = PaddingValues(2.dp)) { Text("Settings", fontSize = 12.sp) }
+                } else TextButton(onBack, enabled = !busy, modifier = Modifier.width(46.dp), contentPadding = PaddingValues(2.dp)) { Text("Back", fontSize = 12.sp) }
             }
         }
     }
@@ -78,9 +78,9 @@ import com.example.soul_knight_save_editor.R
 private data class CommunityLink(val label: String, val url: String, val icon: Int)
 
 private val communityLinks = listOf(
-    CommunityLink("GitHub 仓库", "https://github.com/Show-o4210/Soul-Knight-Save-Editor", R.drawable.ic_code),
-    CommunityLink("QQ 交流群", "https://qm.qq.com/q/9Sg9mdgarY", R.drawable.ic_group),
-    CommunityLink("赞助项目", "https://showcheer.top/sponsor/", R.drawable.ic_heart_outline)
+    CommunityLink("GitHub repository", "https://github.com/Show-o4210/Soul-Knight-Save-Editor", R.drawable.ic_code),
+    CommunityLink("QQ group", "https://qm.qq.com/q/9Sg9mdgarY", R.drawable.ic_group),
+    CommunityLink("Sponsor the project", "https://showcheer.top/sponsor/", R.drawable.ic_heart_outline)
 )
 
 @Composable private fun CommunityMenu(busy: Boolean, compact: Boolean, height: Dp) {
@@ -92,7 +92,7 @@ private val communityLinks = listOf(
             shape = RoundedCornerShape(if (compact) 20.dp else 24.dp), contentPadding = PaddingValues(4.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Icon(painterResource(R.drawable.ic_group), contentDescription = null, modifier = Modifier.size(if (compact) 16.dp else 20.dp))
-                Text("加入我们", fontSize = 12.sp, maxLines = 1)
+                Text("Join us", fontSize = 12.sp, maxLines = 1)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -106,7 +106,7 @@ private val communityLinks = listOf(
                         try {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.url)))
                         } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, "无法打开链接，请安装浏览器后重试。", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Unable to open the link. Install a browser and try again.", Toast.LENGTH_LONG).show()
                         }
                     }
                 )
@@ -127,7 +127,7 @@ private val communityLinks = listOf(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f)), shadowElevation = 6.dp) {
             Row(Modifier.background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .16f), Color.White.copy(alpha = .02f))))
                 .padding(horizontal = 5.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹", Modifier.width(16.dp).semantics { contentDescription = "可向右滑动切换页面" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("‹", Modifier.width(16.dp).semantics { contentDescription = "Swipe right to switch pages" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 BoxWithConstraints(Modifier.weight(1f)) {
                     val width = (maxWidth / tabs.size).coerceAtLeast(64.dp)
                     val scroll = rememberScrollState()
@@ -169,7 +169,7 @@ private val communityLinks = listOf(
                         }
                     }
                 }
-                Text("›", Modifier.width(16.dp).semantics { contentDescription = "可向左滑动切换页面" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("›", Modifier.width(16.dp).semantics { contentDescription = "Swipe left to switch pages" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

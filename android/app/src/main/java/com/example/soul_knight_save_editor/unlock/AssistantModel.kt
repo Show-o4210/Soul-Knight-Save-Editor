@@ -16,7 +16,7 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class AssistantMode(val label: String) { QUICK("快速模式"), EXPERT("专家模式"), FREE("自由编辑") }
+enum class AssistantMode(val label: String) { QUICK("Quick Mode"), EXPERT("Expert Mode"), FREE("Free Edit") }
 enum class AssistantPage { WORKSPACE, BACKUPS, SETTINGS }
 data class ModeChoices(val quickRoles: Boolean = false, val quickSkins: Boolean = false,
     val quickLevels: Boolean = false, val quickSkills: Boolean = false, val quickPets: Boolean = false,
@@ -62,7 +62,7 @@ data class AssistantState(
     val packageName: String = GameVersions.ORIGINAL,
     val knownGames: List<GameCandidate> = GameVersions.restore(null),
     val accessBackend: AccessBackend = AccessBackend.NATIVE_ROOT,
-    val accessStatus: String = "${accessBackend.label}：尚未检查权限身份及目标目录。",
+    val accessStatus: String = "${accessBackend.label}: Permission identity and target folder have not been checked yet.",
     val accessDiagnostic: String = "",
     val mode: AssistantMode? = null,
     val page: AssistantPage = AssistantPage.WORKSPACE,
@@ -75,39 +75,39 @@ data class AssistantState(
     val discovering: Boolean = false,
     val discoveryProgress: DiscoveryProgress = DiscoveryProgress(),
     val candidates: List<GameCandidate> = emptyList(),
-    val discoveryMessage: String = "安装了其他版本？点击扫描查找。",
-    val message: String = "选择游戏，然后读取存档。",
+    val discoveryMessage: String = "Installed a different version? Tap Scan to find it.",
+    val message: String = "Select a game, then read the save.",
     val snapshot: SaveSnapshot? = null,
     val pinnedTarget: PinnedSaveTarget? = null,
     val accounts: List<String> = emptyList(),
     val dataMode: SaveDataMode? = null,
     val catalog: Catalog? = null,
     val relockInventory: RelockInventory? = null,
-    val relockMessage: String = "请先读取存档",
+    val relockMessage: String = "Load a save first",
     val petStates: List<PetState> = emptyList(),
-    val petMessage: String = "请先扫描宠物存档",
+    val petMessage: String = "Scan pet saves first",
     val choices: ModeChoices = ModeChoices(),
     val progression: List<HeroProgress> = emptyList(),
     val expertItems: ItemChoices = ItemChoices(),
     val expertWeapons: WeaponChoices = WeaponChoices(),
     val weaponStates: List<WeaponState> = emptyList(),
     val weaponSkinInventory: WeaponSkinInventory? = null,
-    val weaponSkinMessage: String = "请先读取武器皮肤存档",
+    val weaponSkinMessage: String = "Load weapon skin saves first",
     val quickWeaponSkins: WeaponSkinSelection = WeaponSkinSelection(),
     val expertWeaponSkins: WeaponSkinSelection = WeaponSkinSelection(),
     val weaponEvolutionInventory: WeaponEvolutionInventory? = null,
-    val weaponEvolutionMessage: String = "请先读取武器进化存档",
+    val weaponEvolutionMessage: String = "Load weapon evolution saves first",
     val quickWeaponEvolution: WeaponEvolutionSelection = WeaponEvolutionSelection(),
     val expertWeaponEvolution: WeaponEvolutionSelection = WeaponEvolutionSelection(),
     val mythicInventory: MythicInventory? = null,
-    val mythicMessage: String = "请先读取神话武器存档",
+    val mythicMessage: String = "Load mythic weapon saves first",
     val quickMythic: MythicSelection = MythicSelection(),
     val expertMythic: MythicSelection = MythicSelection(),
     val itemRoot: JsonObject? = null,
     val itemChoices: ItemChoices = ItemChoices(),
-    val itemMessage: String = "请先扫描物品存档",
+    val itemMessage: String = "Scan item saves first",
     val weaponInfo: WeaponInfo? = null,
-    val weaponMessage: String = "请先扫描武器存档",
+    val weaponMessage: String = "Scan weapon saves first",
     val preview: SavePlan? = null,
     val previewMode: AssistantMode? = null,
     val previewDataMode: SaveDataMode? = null,
@@ -145,11 +145,11 @@ fun AssistantState.navigate(target: AssistantPage): AssistantState = copy(
 )
 
 fun AssistantState.selectAccessBackend(backend: AccessBackend): AssistantState {
-    require(!busy) { "操作进行中，请等待完成再切换存档访问方式" }
-    require(pending.isEmpty()) { "请先使用原访问方式恢复未完成事务" }
+    require(!busy) { "An operation is in progress. Please wait for it to finish before switching the save access method" }
+    require(pending.isEmpty()) { "Please restore the unfinished transaction using the original access method first" }
     if (backend == accessBackend) return this
-    return clearLoaded("已切换为${backend.label}，请重新读取存档。", clearTarget = true).copy(
-        accessBackend = backend, accessStatus = "${backend.label}：尚未检查权限身份及目标目录。",
+    return clearLoaded("Switched to ${backend.label}. Please read the save again.", clearTarget = true).copy(
+        accessBackend = backend, accessStatus = "${backend.label}: Permission identity and target folder have not been checked yet.",
         accessDiagnostic = "", candidates = emptyList(), discoveryProgress = DiscoveryProgress(), applyOutcome = null)
 }
 
@@ -167,12 +167,12 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
             { boot ->
                 val edit = settings.edit()
                 if (boot == null) edit.remove("nativeWriteBoot") else edit.putInt("nativeWriteBoot", boot)
-                check(edit.commit()) { "无法保存原生 Root 写任务状态，已停止写入" }
+                check(edit.commit()) { "Could not save the Native Root write task state; writing has stopped" }
             }))
         AccessBackend.SHIZUKU_ROOT -> ShizukuSaveAccess(getApplication()) {
             viewModelScope.launch {
                 val shizuku = device as? ShizukuSaveAccess ?: return@launch
-                if (!shizuku.connected) state = state.clearLoaded("Shizuku 访问上下文已变化，请检查状态并重新读取。", clearTarget = true)
+                if (!shizuku.connected) state = state.clearLoaded("The Shizuku access context has changed. Please check the status and read again.", clearTarget = true)
                 state = state.copy(accessStatus = shizuku.statusString, preview = null, previewMode = null, previewDataMode = null)
             }
         }
@@ -204,7 +204,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
             val session = withContext(Dispatchers.IO) { runCatching { freeStore.load(id) } }
             if (session.isSuccess && session.getOrThrow().snapshot.packageName == state.packageName)
                 state = state.copy(freeSession = session.getOrThrow())
-            else if (session.isFailure) state = state.copy(message = "上次自由编辑记录无法读取：${session.exceptionOrNull()?.message}")
+            else if (session.isFailure) state = state.copy(message = "Could not read the last Free Edit record: ${session.exceptionOrNull()?.message}")
         }
     } }
 
@@ -223,7 +223,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                     else {
                         val file = archives.single { "archive:${it.file.name}" == record.key }.file
                         require(file.canonicalFile.parentFile == archiveDirectory.canonicalFile)
-                        check(file.delete()) { "无法删除旧备份" }
+                        check(file.delete()) { "Could not delete the old backup" }
                     }
                 }
                 archives = BackupArchive.list(archiveDirectory)
@@ -251,20 +251,20 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                 state = state.afterStorageFailure(error)
                 if (operationDevice.backend == AccessBackend.NATIVE_ROOT && generateSequence<Throwable>(error) { it.cause }
                         .any { it is AccessFailure && it.kind == AccessFailureKind.ROOT_IDENTITY }) {
-                    state = state.copy(accessStatus = "原生 Root：本次权限身份检查失败，请检查授权后重试。")
+                    state = state.copy(accessStatus = "Native Root: The permission identity check failed this time. Please check the permission grant and try again.")
                 }
                 onFailure?.invoke(error)
             } finally {
                 val diagnostic = failureDiagnostic ?: operationDevice.latestDiagnostic?.render().orEmpty()
                 val accessStatus = if (operationDevice is ShizukuSaveAccess) {
-                    operationDevice.statusString + if (state.snapshot != null && operationDevice.connected) "；当前目标目录及存档读取通过。" else "；目标目录尚未通过本次读取验证。"
+                    operationDevice.statusString + if (state.snapshot != null && operationDevice.connected) "; current target folder and save read verified." else "; the target folder has not passed this read verification yet."
                 } else state.accessStatus
                 withContext(NonCancellable) {
                     try {
                         try { withContext(Dispatchers.IO) { operationDevice.close() } }
-                        catch (error: Exception) { state = state.copy(message = state.message + "\n访问通道清理未完成：${error.message}") }
+                        catch (error: Exception) { state = state.copy(message = state.message + "\nCould not finish cleaning up the access channel: ${error.message}") }
                         try { refreshBackups(prune = succeeded) }
-                        catch (error: Exception) { state = state.copy(message = state.message + "\n备份列表／保留上限处理未完成：${error.message}") }
+                        catch (error: Exception) { state = state.copy(message = state.message + "\nCould not finish updating the backup list and retention limit: ${error.message}") }
                         val records = withContext(Dispatchers.IO) {
                             val pending = operationRepository.pending()
                             Triple(pending.associateWith(operationRepository::packageName),
@@ -273,7 +273,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                         state = state.copy(pending = records.first.keys.toList(), pendingPackages = records.first,
                             backups = records.second, originalBackups = records.third)
                     } catch (error: Exception) {
-                        state = state.copy(message = state.message + "\n备份状态读取未完成：${error.message}")
+                        state = state.copy(message = state.message + "\nCould not finish reading the backup status: ${error.message}")
                     } finally {
                         state = state.copy(busy = false, discovering = false, accessStatus = accessStatus,
                             accessDiagnostic = diagnostic.ifEmpty { state.accessDiagnostic })
@@ -284,7 +284,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
     }
     fun accessBackend(backend: AccessBackend) {
         if (state.busy || state.pending.isNotEmpty()) {
-            notice(if (state.busy) "操作进行中，请等待完成再切换存档访问方式" else "请先使用原访问方式恢复未完成事务")
+            notice(if (state.busy) "An operation is in progress. Please wait for it to finish before switching the save access method" else "Please restore the unfinished transaction using the original access method first")
             return
         }
         if (backend == device.backend) return
@@ -298,13 +298,13 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                 settings.edit().putString("saveAccessBackend", backend.id).apply()
             } catch (error: Exception) {
                 device = old
-                state = state.copy(accessBackend = old.backend, message = error.message ?: "访问方式切换失败，请重试")
+                state = state.copy(accessBackend = old.backend, message = error.message ?: "Failed to switch the access method. Please try again")
             } finally { state = state.copy(busy = false) }
         }
     }
     fun checkAccess(requestPermission: Boolean = false) = work(onFailure = { error ->
         if (device.backend == AccessBackend.NATIVE_ROOT) state = state.copy(
-            accessStatus = "原生 Root：检查未完成；${error.message ?: "请检查通道状态后重试"}")
+            accessStatus = "Native Root: Check did not finish; ${error.message ?: "check the channel status and try again"}")
     }) {
         val selected = device
         val status = withContext(Dispatchers.IO) {
@@ -314,7 +314,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                 selected.checkStatus()
             } else {
                 selected.ensureReady()
-                "原生 Root：执行身份 UID 0 已确认；目标目录尚未检查。"
+                "Native Root: Execution identity UID 0 confirmed; target folder not checked yet."
             }
         }
         state = state.copy(accessStatus = status, message = status)
@@ -352,9 +352,9 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
     fun packageName(value: String) {
         if (!state.busy) {
             val target = value.trim()
-            require(SaveLayout.packagePattern.matches(target)) { "游戏包名无效" }
+            require(SaveLayout.packagePattern.matches(target)) { "Invalid game package name" }
             if (target == state.packageName) return
-            if (state.pending.isNotEmpty()) { notice("请先恢复未完成事务，再切换游戏版本。"); return }
+            if (state.pending.isNotEmpty()) { notice("Please restore the unfinished transaction before switching the game version."); return }
             val games = GameVersions.add(state.knownGames, GameCandidate(target, evidence = emptyList()))
             settings.edit().putString("package", target).putString("knownGameVersions", GameVersions.encode(games)).apply()
             state = state.selectPackage(target).copy(knownGames = games,
@@ -391,7 +391,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         searchCancelled.set(false)
         work {
             state = state.copy(discovering = true, candidates = emptyList(), discoveryProgress = DiscoveryProgress(),
-                discoveryMessage = "正在扫描…")
+                discoveryMessage = "Scanning…")
             try {
                 val progress = withContext(Dispatchers.IO) {
                     device.discover(android.os.Process.myUid() / 100000, state.packageName, getApplication<Application>().packageName,
@@ -409,14 +409,14 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                             }
                         })
                 }
-                state = state.copy(discoveryProgress = progress, discoveryMessage = (if (progress.checked < progress.total) "搜索达到时间上限，已检查 ${progress.checked}/${progress.total} 个应用。" else "搜索完成。") +
-                    "请选择你要修改的版本。" +
-                    (if (progress.running > 0) " 已跳过 ${progress.running} 个仍有进程的应用，请退出对应游戏后重试。" else "") +
-                    (if (progress.skipped > progress.running) " 另有 ${progress.skipped - progress.running} 个应用未能完整检查。" else ""))
+                state = state.copy(discoveryProgress = progress, discoveryMessage = (if (progress.checked < progress.total) "Search hit the time limit; checked ${progress.checked}/${progress.total} apps. " else "Search complete. ") +
+                    "Please choose the version you want to modify." +
+                    (if (progress.running > 0) " Skipped ${progress.running} apps that still have a running process; please quit the matching game and try again." else "") +
+                    (if (progress.skipped > progress.running) " ${progress.skipped - progress.running} more apps could not be fully checked." else ""))
             } catch (_: DiscoveryCancelled) {
-                state = state.copy(discoveryMessage = "搜索已取消，已找到的候选仍可选择。")
+                state = state.copy(discoveryMessage = "Search cancelled. You can still choose from the candidates found.")
             } catch (error: Exception) {
-                state = state.copy(discoveryMessage = error.message ?: "搜索未完成，请检查 Root 权限或手动填写包名。")
+                state = state.copy(discoveryMessage = error.message ?: "Search did not finish. Please check Root access or enter the package name manually.")
             }
         }
     }
@@ -432,21 +432,21 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
     fun scan() = work {
-        require(state.pending.isEmpty()) { "请先在备份页恢复未完成的写回" }
-        state = state.clearLoaded("正在读取存档…", clearTarget = true)
+        require(state.pending.isEmpty()) { "Please restore the unfinished write-back on the Backups page first" }
+        state = state.clearLoaded("Reading save…", clearTarget = true)
         val snapshot = withContext(Dispatchers.IO) { device.scan(state.packageName.trim(), android.os.Process.myUid() / 100000) }
         val accounts = withContext(Dispatchers.Default) { EditEngine.accounts(snapshot) }
         state = state.copy(snapshot = snapshot, accounts = accounts,
-            accessStatus = "${device.backend.label}：执行身份 UID 0 已确认，当前目标目录及存档读取通过。")
-        if (accounts.size == 1) loadAccount(accounts.single()) else state = state.copy(message = "请选择要修改的账号。")
+            accessStatus = "${device.backend.label}: Execution identity UID 0 confirmed; current target folder and save read verified.")
+        if (accounts.size == 1) loadAccount(accounts.single()) else state = state.copy(message = "Please choose the account you want to modify.")
     }
     fun refresh() = work {
-        require(state.pending.isEmpty()) { "请先恢复未完成的修改" }
-        try { rereadTarget(clearDrafts = true); state = state.copy(message = "存档已刷新。") }
-        catch (error: Exception) { state = state.clearLoaded("刷新失败：${error.message}。可重试刷新，或重新查找存档。"); throw IllegalStateException(state.message, error) }
+        require(state.pending.isEmpty()) { "Please restore the unfinished changes first" }
+        try { rereadTarget(clearDrafts = true); state = state.copy(message = "Save refreshed.") }
+        catch (error: Exception) { state = state.clearLoaded("Refresh failed: ${error.message}. You can retry the refresh, or search for the save again."); throw IllegalStateException(state.message, error) }
     }
     private suspend fun rereadTarget(clearDrafts: Boolean) {
-        val target = requireNotNull(state.pinnedTarget) { "请先读取存档并选择账号" }
+        val target = requireNotNull(state.pinnedTarget) { "Please read the save and choose an account first" }
         val snapshot = withContext(Dispatchers.IO) { device.refresh(target) }
         state = state.copy(snapshot = snapshot, accounts = withContext(Dispatchers.Default) { EditEngine.accounts(snapshot) })
         loadAccount(target.account, clearDrafts)
@@ -455,7 +455,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         rereadTarget(clearDrafts = true)
         true
     } catch (error: Exception) {
-        state = state.clearLoaded("修改完成，但刷新失败：${error.message}。请刷新或重新查找存档。")
+        state = state.clearLoaded("Changes applied, but refresh failed: ${error.message}. Please refresh or search for the save again.")
         false
     }
     private fun dataModeKey(snapshot: SaveSnapshot, account: String) =
@@ -468,8 +468,8 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         if (mode == state.dataMode) return
         work {
             loadAccount(account, selectedDataMode = mode)
-            check(settings.edit().putString(dataModeKey(snapshot, account), mode.name).commit()) { "无法保存存档格式选择" }
-            state = state.copy(message = "已切换为${mode.label} ${mode.extension}，待修改内容已清空。")
+            check(settings.edit().putString(dataModeKey(snapshot, account), mode.name).commit()) { "Could not save the save format selection" }
+            state = state.copy(message = "Switched to ${mode.label} ${mode.extension}; pending changes have been cleared.")
         }
     }
 
@@ -479,7 +479,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         val dataMode = selectedDataMode ?: settings.getString(dataModeKey(snapshot, account), null)
             ?.let { runCatching { SaveDataMode.valueOf(it) }.getOrNull() } ?: SaveDataMode.initial(snapshot, account)
         if (dataMode == null) {
-            state = state.clearLoaded("新旧存档同时存在，无法确认读取配置。请先选择本次编辑的存档格式。")
+            state = state.clearLoaded("Both old and new saves are present, so the read configuration cannot be determined. Please choose the save format to edit first.")
                 .copy(snapshot = snapshot, accounts = EditEngine.accounts(snapshot),
                     pinnedTarget = PinnedSaveTarget.from(snapshot, account),
                     catalog = Catalog(EditEngine.accounts(snapshot), account, emptyList(), true))
@@ -501,7 +501,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val scope = relockScope(snapshot)
                 val sources = RelockSources.load(snapshot, account, repository, state.archives)
-                val inventory = RelockEngine.inspect(snapshot.game?.bytes, requireNotNull(snapshot.prefs) { "没有角色 XML" }.bytes,
+                val inventory = RelockEngine.inspect(snapshot.game?.bytes, requireNotNull(snapshot.prefs) { "No hero XML" }.bytes,
                     account, scope, sources.originals)
                 Triple(scope to sources.originals, inventory, sources)
             }
@@ -510,35 +510,35 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         state = state.copy(dataMode = dataMode, pinnedTarget = PinnedSaveTarget.from(snapshot, account), progression = report.progression.getOrNull().orEmpty(), weaponStates = report.weapons.getOrNull().orEmpty(), expertItems = if (clearDrafts) ItemChoices() else state.expertItems, expertWeapons = if (clearDrafts) WeaponChoices() else state.expertWeapons, catalog = catalog, petStates = pets.getOrNull().orEmpty(),
             relockInventory = relock.getOrNull()?.second,
             relockMessage = relock.fold({ (_, _, sources) ->
-                (if (sources.sourceCount > 0) "已核对 ${sources.sourceCount} 份备份原件，优先恢复解锁前原值。" else "没有可用的解锁前原件；已核对当前游戏的适用参考，锁值未知的跳过。") +
-                    (if (sources.skippedBackups > 0) " ${sources.skippedBackups} 份备份未通过核验，已跳过。" else "")
-            }, { "重新锁定暂不可用：${it.message ?: "参考读取失败"}" }),
-            petMessage = if (pets.isFailure) pets.exceptionOrNull()?.message ?: "宠物读取失败"
-                else if (pets.getOrThrow().isEmpty()) "这个存档暂时没有可修改的宠物。" else "可修改 ${pets.getOrThrow().size} 只宠物。",
+                (if (sources.sourceCount > 0) "Checked ${sources.sourceCount} original backup files; pre-unlock values are restored first." else "No pre-unlock originals available; checked the applicable references for the current game and skipped entries with unknown lock values.") +
+                    (if (sources.skippedBackups > 0) " ${sources.skippedBackups} backups failed verification and were skipped." else "")
+            }, { "Re-lock is currently unavailable: ${it.message ?: "reference read failed"}" }),
+            petMessage = if (pets.isFailure) pets.exceptionOrNull()?.message ?: "Failed to read pets"
+                else if (pets.getOrThrow().isEmpty()) "This save has no pets to modify right now." else "You can change ${pets.getOrThrow().size} pets.",
             choices = if (clearDrafts) ModeChoices() else state.choices, itemRoot = items.getOrNull(), itemChoices = if (clearDrafts) ItemChoices() else state.itemChoices,
             itemMessage = items.fold({ root ->
-                if (future) "新版存档：可修改 ${ItemEngine.existingEntries(root).size} 项已有的已知材料和兑换券。" else "物品已就绪。"
-            }, { it.message ?: "物品读取失败" }),
+                if (future) "New-format save: you can change ${ItemEngine.existingEntries(root).size} existing known materials and vouchers." else "Items are ready."
+            }, { it.message ?: "Failed to read items" }),
             weaponInfo = weapons.getOrNull(),
             weaponMessage = weapons.fold({
-                if (future) "新版存档：可修改 ${it.total} 把已知武器的已有获取次数。" else "可修改 ${it.total} 把武器的获取次数。"
-            }, { it.message ?: "武器获取次数读取失败" }),
+                if (future) "New-format save: you can change the existing acquisition counts of ${it.total} known weapons." else "You can change the acquisition count for ${it.total} weapons."
+            }, { it.message ?: "Failed to read weapon acquisition counts" }),
             weaponSkinInventory = weaponSkins.getOrNull(),
-            weaponSkinMessage = weaponSkins.fold({ "已核对 ${it.states.sumOf { state -> state.skins.size }} 个皮肤 · ${it.states.size} 把武器。" },
-                { it.message ?: "武器皮肤读取失败" }),
+            weaponSkinMessage = weaponSkins.fold({ "Checked ${it.states.sumOf { state -> state.skins.size }} skins · ${it.states.size} weapons." },
+                { it.message ?: "Failed to read weapon skins" }),
             quickWeaponSkins = if (clearDrafts) WeaponSkinSelection() else state.quickWeaponSkins,
             expertWeaponSkins = if (clearDrafts) WeaponSkinSelection() else state.expertWeaponSkins,
             weaponEvolutionInventory = evolution.getOrNull(),
-            weaponEvolutionMessage = evolution.fold({ "已核对 ${it.states.size} 把可进化武器。" }, { it.message ?: "武器进化读取失败" }),
+            weaponEvolutionMessage = evolution.fold({ "Checked ${it.states.size} evolvable weapons." }, { it.message ?: "Failed to read weapon evolution data" }),
             quickWeaponEvolution = if (clearDrafts) WeaponEvolutionSelection() else state.quickWeaponEvolution,
             expertWeaponEvolution = if (clearDrafts) WeaponEvolutionSelection() else state.expertWeaponEvolution,
             mythicInventory = mythic.getOrNull(),
-            mythicMessage = mythic.fold({ "已核对 ${it.states.size} 把神话武器。" }, { it.message ?: "神话武器读取失败" }),
+            mythicMessage = mythic.fold({ "Checked ${it.states.size} mythic weapons." }, { it.message ?: "Failed to read mythic weapons" }),
             quickMythic = if (clearDrafts) MythicSelection() else state.quickMythic,
             expertMythic = if (clearDrafts) MythicSelection() else state.expertMythic,
             preview = null, previewMode = null, previewDataMode = null,
-            message = if (characters.isFailure) "角色暂不可用：${characters.exceptionOrNull()?.message}"
-                else "存档已就绪，可以开始编辑。")
+            message = if (characters.isFailure) "Heroes are temporarily unavailable: ${characters.exceptionOrNull()?.message}"
+                else "Save is ready. You can start editing.")
     }
     private fun relockScope(snapshot: SaveSnapshot): RelockScope {
         val info = runCatching { getApplication<Application>().packageManager.getPackageInfo(snapshot.packageName, 0) }.getOrNull()
@@ -601,7 +601,7 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         val root = state.itemRoot ?: return
         if (state.busy || state.mode != AssistantMode.QUICK) return
         runCatching { ItemDrafts.step(root, state.itemChoices, group, undo) }.onSuccess(::items)
-            .onFailure { notice(it.message ?: "分类增量未加入") }
+            .onFailure { notice(it.message ?: "Category increment was not added") }
     }
     fun weapons(value: Boolean) {
         if (!state.busy && state.mode == AssistantMode.QUICK && state.weaponInfo != null)
@@ -614,9 +614,9 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
             require(ItemCatalog.byKey[key]?.kind == ItemKind.QUANTITY)
             val actions = state.itemChoices.actions
             val delta = (actions.increments[key] ?: 0).toLong() + 1000
-            require(ItemEngine.quantity(root, key).toLong() + delta <= Int.MAX_VALUE) { "继续添加会超出整数范围" }
+            require(ItemEngine.quantity(root, key).toLong() + delta <= Int.MAX_VALUE) { "Adding more would exceed the integer range" }
             items(state.itemChoices.copy(actions = actions.copy(increments = actions.increments + (key to delta.toInt()))))
-        }.onFailure { notice(it.message ?: "此物品数量格式不支持") }
+        }.onFailure { notice(it.message ?: "This item's quantity format is not supported") }
     }
     fun clearItem(key: ItemKey) {
         items(state.itemChoices.copy(actions = state.itemChoices.actions.copy(increments = state.itemChoices.actions.increments - key)))
@@ -624,22 +624,22 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
     fun acceptPersonalUse() {
         if (settings.edit().putBoolean("personalUseAcceptedV1", true).commit())
             state = state.copy(personalUseAccepted = true, consentPromptVisible = false)
-        else state = state.copy(message = "无法保存个人使用确认，请检查应用存储。")
+        else state = state.copy(message = "Could not save the personal use confirmation. Please check the app's storage.")
     }
     fun declinePersonalUse() { state = state.copy(consentPromptVisible = false, preview = null, previewMode = null, previewDataMode = null) }
     fun requestConsent() { state = state.copy(consentPromptVisible = true) }
     fun preview() = work {
-        require(state.personalUseAccepted) { "请先确认仅用于自己的本地存档" }
-        require(state.pending.isEmpty()) { "请先恢复未完成的修改" }
-        val dataMode = requireNotNull(state.dataMode) { "请先在存档页选择 .data 或 .data.new 格式" }
+        require(state.personalUseAccepted) { "Please confirm this is only for your own local save first" }
+        require(state.pending.isEmpty()) { "Please restore the unfinished changes first" }
+        val dataMode = requireNotNull(state.dataMode) { "Please choose the .data or .data.new format on the Saves page first" }
         try { rereadTarget(clearDrafts = false) }
         catch (error: Exception) {
-            state = state.clearLoaded("读取当前存档失败：${error.message}。请刷新或重新查找。")
+            state = state.clearLoaded("Failed to read the current save: ${error.message}. Please refresh or search again.")
             throw IllegalStateException(state.message, error)
         }
         if (state.dataMode != dataMode) {
             state.catalog?.account?.let { loadAccount(it, clearDrafts = true) }
-            error("游戏读取配置已变化，待修改内容已清空。请核对存档格式后重新选择。")
+            error("The game read configuration has changed and pending changes have been cleared. Please check the save format and choose again.")
         }
         val snapshot = requireNotNull(state.snapshot)
         val catalog = requireNotNull(state.catalog)
@@ -650,27 +650,27 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
             state.weaponEvolutionFor(mode), state.mythicFor(mode),
             relockScope = relockContext?.first, relockOriginals = relockContext?.second.orEmpty(), dataMode = dataMode) }
         if (patch.outputs.isEmpty()) state = state.copy(message = if (selection.relock) {
-            "没有可写回的重新锁定变化。" + patch.changes.take(5).joinToString("；") +
-                (if (patch.changes.isEmpty()) "请查看重新锁定页面中的保留与跳过说明。" else "")
-        } else "所选内容没有变化，无需写入。")
+            "There are no re-lock changes to write back. " + patch.changes.take(5).joinToString("; ") +
+                (if (patch.changes.isEmpty()) "Please see the keep and skip notes on the Re-lock page." else "")
+        } else "Nothing you selected has changed; no write is needed.")
         else state = state.copy(preview = patch, previewMode = mode, previewDataMode = dataMode)
     }
     fun dismiss() { if (!state.busy) state = state.copy(preview = null, previewMode = null, previewDataMode = null) }
     fun dismissApplyOutcome() { if (!state.busy) state = state.copy(applyOutcome = null) }
     fun apply() {
-        if (!state.personalUseAccepted) { state = state.copy(preview = null, previewMode = null, previewDataMode = null, message = "请先确认仅用于自己的本地存档"); return }
+        if (!state.personalUseAccepted) { state = state.copy(preview = null, previewMode = null, previewDataMode = null, message = "Please confirm this is only for your own local save first"); return }
         val patch = state.preview ?: return
         val snapshot = (if (state.previewMode == AssistantMode.FREE) state.freeSession?.snapshot else state.snapshot) ?: return
         if (state.previewMode != state.mode) { dismiss(); return }
         if (state.previewMode != AssistantMode.FREE && state.previewDataMode != state.dataMode) { dismiss(); return }
         work(onFailure = { error ->
             state = state.copy(applyOutcome = ApplyOutcome(false, snapshot.packageName, 0,
-                emptyList(), listOf(error.message ?: "写回未完成；请查看备份状态")))
+                emptyList(), listOf(error.message ?: "Write-back did not finish; please check the backup status")))
         }) {
             withContext(Dispatchers.IO) { repository.apply(snapshot, patch) }
             if (state.previewMode == AssistantMode.FREE || state.mode == AssistantMode.FREE) {
                 settings.edit().remove("freeSession").apply()
-                state = state.clearLoaded("自由编辑已写回。继续修改时请重新读取并导出。", clearTarget = true).copy(
+                state = state.clearLoaded("Free Edit changes written back. To make more changes, please read and export again.", clearTarget = true).copy(
                     freeSession = null, freeReview = null, freeSnapshot = null, freeSources = emptyList(), freeSelected = emptySet(),
                     applyOutcome = ApplyOutcome(true, snapshot.packageName, patch.outputs.size, patch.changes, emptyList()))
                 return@work
@@ -678,52 +678,52 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
             val refreshed = refreshAfterWrite()
             state = state.copy(page = AssistantPage.WORKSPACE,
                 applyOutcome = ApplyOutcome(true, snapshot.packageName, patch.outputs.size, patch.changes.toList(), emptyList()),
-                message = if (refreshed) "修改完成，存档已刷新，可以继续编辑。" else state.message)
+                message = if (refreshed) "Changes applied and the save has been refreshed. You can keep editing." else state.message)
 
         }
     }
     fun restore(id: String, recovery: Boolean) = work {
-        val dataMode = if (recovery) SaveDataMode.LEGACY else requireNotNull(state.dataMode) { "请先在存档页选择还原使用的存档格式" }
+        val dataMode = if (recovery) SaveDataMode.LEGACY else requireNotNull(state.dataMode) { "Please choose the save format to restore on the Saves page first" }
         withContext(Dispatchers.IO) { if (recovery) repository.recover(id) else repository.restore(id, dataMode) }
         if (state.pinnedTarget?.packageName == repository.packageName(id)) {
             val refreshed = refreshAfterWrite()
-            if (refreshed) state = state.copy(message = "已恢复，存档已刷新，可以继续编辑。")
-        } else state = state.clearLoaded("已恢复原存档。")
+            if (refreshed) state = state.copy(message = "Restored and the save has been refreshed. You can keep editing.")
+        } else state = state.clearLoaded("Original save restored.")
     }
     fun restoreBackup(key: String, dataMode: SaveDataMode = state.dataMode ?: SaveDataMode.LEGACY) = work {
-        val record = state.backupRecords.singleOrNull { it.key == key } ?: error("备份不存在，请刷新列表")
-        require(record.packageName == state.packageName) { "请先选择备份对应的游戏版本" }
+        val record = state.backupRecords.singleOrNull { it.key == key } ?: error("Backup not found. Please refresh the list")
+        require(record.packageName == state.packageName) { "Please choose the game version that matches the backup first" }
         withContext(Dispatchers.IO) {
             val user = android.os.Process.myUid() / 100000
             if (key.startsWith("transaction:")) {
                 val id = key.removePrefix("transaction:")
-                require(repository.originals(id).user == user) { "备份属于其他 Android 用户，不能直接还原" }
+                require(repository.originals(id).user == user) { "This backup belongs to another Android user and cannot be restored directly" }
                 repository.restore(id, dataMode)
             } else {
                 val info = state.archives.single { "archive:${it.file.name}" == key }
                 require(info.file.canonicalFile.parentFile == archiveDirectory.canonicalFile)
                 val payload = BackupArchive.read(info.file)
-                require(payload.packageName == state.packageName && payload.user == user) { "备份与当前游戏或 Android 用户不一致" }
+                require(payload.packageName == state.packageName && payload.user == user) { "The backup does not match the current game or Android user" }
                 val fallback = if (payload.files.none { it.path.contains("/shared_prefs/") }) device.scan(payload.packageName, payload.user).prefs?.path else null
                 repository.restore(payload, fallback, dataMode)
             }
         }
-        state = state.clearLoaded("存档已还原。" + if (dataMode == SaveDataMode.MODERN)
-            "读取开关按备份原值恢复，未强制归零。请重新读取存档。" else "已有读取开关已设为 0。请重新读取存档。", clearTarget = true)
+        state = state.clearLoaded("Save restored. " + if (dataMode == SaveDataMode.MODERN)
+            "The read switch was restored to the backup's original value instead of being forced to zero. Please read the save again." else "The existing read switch has been set to 0. Please read the save again.", clearTarget = true)
     }
     fun renameBackup(key: String, name: String) = work {
-        require(state.backupRecords.any { it.key == key }) { "备份不存在" }
+        require(state.backupRecords.any { it.key == key }) { "Backup not found" }
         withContext(Dispatchers.IO) { backupCatalog.rename(key, name) }
-        state = state.copy(message = "备份已重命名。")
+        state = state.copy(message = "Backup renamed.")
     }
     fun backupLimit(value: String) = work {
         val limit = value.trim().ifEmpty { "0" }.toIntOrNull()
-        require(limit != null && limit >= 0) { "请输入大于 0 的保留数量；0 或留空表示不限" }
-        check(settings.edit().putInt("backupLimit", limit).commit()) { "无法保存保留上限" }
-        state = state.copy(backupLimit = limit, message = if (limit == 0) "备份保留数量不限。" else "每个游戏最多保留 $limit 份备份，超出的最旧备份将删除。")
+        require(limit != null && limit >= 0) { "Enter a retention count greater than 0; use 0 or leave blank for no limit" }
+        check(settings.edit().putInt("backupLimit", limit).commit()) { "Could not save the retention limit" }
+        state = state.copy(backupLimit = limit, message = if (limit == 0) "The number of backups kept is unlimited." else "Each game keeps at most $limit backups; the oldest backups beyond the limit will be deleted.")
     }
     fun importBackup(uri: Uri) = work {
-        require(state.pending.isEmpty()) { "请先恢复未完成事务" }
+        require(state.pending.isEmpty()) { "Please restore the unfinished transaction first" }
         val temporary = File(getApplication<Application>().cacheDir, "backup-import-${java.util.UUID.randomUUID()}.zip")
         try {
             val payload = withContext(Dispatchers.IO) {
@@ -735,40 +735,40 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
                             val n = input.read(buffer)
                             if (n < 0) break
                             total += n
-                            require(total <= BackupArchive.MAX_TOTAL_BYTES + 1024 * 1024) { "备份包过大" }
+                            require(total <= BackupArchive.MAX_TOTAL_BYTES + 1024 * 1024) { "Backup archive is too large" }
                             output.write(buffer, 0, n)
                         }
                     }
-                } ?: error("无法读取所选备份包")
+                } ?: error("Could not read the selected backup archive")
                 BackupArchive.read(temporary).also { BackupArchive.create(archiveDirectory, it) }
             }
-            state = state.copy(message = "备份包已导入（${payload.packageName}）。选择对应游戏后，可在列表中还原。")
+            state = state.copy(message = "Backup archive imported (${payload.packageName}). Select the matching game to restore it from the list.")
         } finally { withContext(Dispatchers.IO) { temporary.delete() } }
     }
     fun folder(uri: Uri) {
         runCatching { BackupDestination.remember(getApplication(), uri) }.onSuccess {
             settings.edit().putString("folder", uri.toString()).apply()
-            state = state.copy(folder = uri.toString(), message = "备份目录已记住，可以开始备份。")
-        }.onFailure { notice(it.message ?: "无法保存目录授权，请重新选择本地文件夹") }
+            state = state.copy(folder = uri.toString(), message = "Backup folder remembered. You can start backing up.")
+        }.onFailure { notice(it.message ?: "Could not save folder access. Please choose the local folder again") }
     }
     fun autoOpen(value: Boolean) { settings.edit().putBoolean("autoOpenFolder", value).apply(); state = state.copy(autoOpenFolder = value) }
     fun freeFolder(uri: Uri) {
         if (state.busy) return
         runCatching { BackupDestination.remember(getApplication(), uri) }.onSuccess {
             settings.edit().putString("freeFolder", uri.toString()).apply()
-            state = state.copy(freeFolder = uri.toString(), message = "自由编辑导出目录已保存。")
-        }.onFailure { notice(it.message ?: "目录授权失败") }
+            state = state.copy(freeFolder = uri.toString(), message = "Free Edit export folder saved.")
+        }.onFailure { notice(it.message ?: "Folder access failed") }
     }
     fun freeScan() = work {
-        require(state.pending.isEmpty()) { "请先恢复未完成事务" }
+        require(state.pending.isEmpty()) { "Please restore the unfinished transaction first" }
         val snapshot = withContext(Dispatchers.IO) { device.freeSnapshot(state.packageName, android.os.Process.myUid() / 100000) }
         val sources = withContext(Dispatchers.Default) { snapshot.files.filter(FreeEditEngine::exportable).map { FreeSource(it.path, FreeEditEngine.detect(it)) } }
         val accounts = withContext(Dispatchers.Default) { FreeEditEngine.accounts(snapshot) }
         state = state.copy(freeSnapshot = snapshot, freeSources = sources,
             freeSelected = sources.filter { it.codec == FreeCodec.PREFS_XML }.map { it.path }.toSet(), freeAccounts = accounts,
             freeAccount = accounts.singleOrNull(), freeReview = null,
-            accessStatus = "${device.backend.label}：自由编辑文件读取通过。",
-            message = "已找到 ${sources.count { it.codec != FreeCodec.PREFS_XML }} 个 .data 与 ${sources.count { it.codec == FreeCodec.PREFS_XML }} 个 XML 文件；XML 默认随选中的存档一同导出，也可单独编辑。")
+            accessStatus = "${device.backend.label}: Free Edit file read verified.",
+            message = "Found ${sources.count { it.codec != FreeCodec.PREFS_XML }} .data files and ${sources.count { it.codec == FreeCodec.PREFS_XML }} XML files; XML files are exported with the selected save by default and can also be edited separately.")
     }
     fun freeSelect(path: String, selected: Boolean) {
         if (!state.busy && state.freeSources.any { it.path == path }) state = state.copy(
@@ -778,45 +778,45 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
         if (!state.busy && account in state.freeAccounts) state = state.copy(freeAccount = account)
     }
     fun freeExport() = work {
-        require(state.pending.isEmpty()) { "请先恢复未完成事务" }
-        val folder = requireNotNull(state.freeFolder) { "请先选择自由编辑的导出目录" }
+        require(state.pending.isEmpty()) { "Please restore the unfinished transaction first" }
+        val folder = requireNotNull(state.freeFolder) { "Please choose an export folder for Free Edit first" }
         val selected = state.freeSelected.toSet()
-        require(selected.isNotEmpty()) { "请先选择 .data 或 XML 文件" }
+        require(selected.isNotEmpty()) { "Please choose .data or XML files first" }
         val exported = withContext(Dispatchers.IO) {
             val snapshot = device.freeSnapshot(state.packageName, android.os.Process.myUid() / 100000)
             val directory = FreeEditDocuments.createDirectory(getApplication(), Uri.parse(folder))
             val exported = FreeEditEngine.create(snapshot, selected, state.freeAccount, directory.toString())
             val documents = FreeEditDocuments.write(getApplication(), directory, exported.second)
             freeStore.save(exported.first)
-            check(settings.edit().putString("freeSession", exported.first.id).commit()) { "无法保存导出记录" }
+            check(settings.edit().putString("freeSession", exported.first.id).commit()) { "Could not save the export record" }
             exported.first to documents
         }
         val session = exported.first
         state = state.copy(freeSession = session, freeReview = null, freeOpenRequest = session.directory, freeOpenDirectory = true,
             freeOpenDocuments = exported.second.map(Uri::toString),
-            message = "已导出 ${session.entries.size} 个文件，请选择应用打开目录并编辑；完成后返回导入。")
+            message = "Exported ${session.entries.size} files. Please choose an app to open the folder and edit them, then come back to import.")
     }
     fun freeImport(uris: List<Uri>? = null) = work {
-        val session = requireNotNull(state.freeSession) { "请先导出解码文件" }
-        require(session.snapshot.packageName == state.packageName && session.snapshot.user == android.os.Process.myUid() / 100000) { "导出记录与当前游戏或 Android 用户不一致" }
+        val session = requireNotNull(state.freeSession) { "Please export the decoded files first" }
+        require(session.snapshot.packageName == state.packageName && session.snapshot.user == android.os.Process.myUid() / 100000) { "The export record does not match the current game or Android user" }
         val review = withContext(Dispatchers.IO) {
             val read = if (uris == null) FreeEditDocuments.readDirectory(getApplication(), Uri.parse(session.directory))
                 else FreeEditDocuments.readUris(getApplication(), uris)
             FreeEditEngine.match(session, read.documents).let { it.copy(ignored = read.ignored + it.ignored) }
         }
-        state = state.copy(freeReview = review, message = "导入比较完成：${review.changed} 份内容变化，${review.unresolved} 份待选择，${review.ignored.size} 个多余文件已忽略。")
+        state = state.copy(freeReview = review, message = "Import comparison complete: ${review.changed} files changed, ${review.unresolved} awaiting a choice, ${review.ignored.size} extra files ignored.")
     }
     fun freeChoose(path: String, id: String?) {
         if (!state.busy) state = state.copy(freeReview = state.freeReview?.select(path, id), preview = null, previewMode = null, previewDataMode = null)
     }
     fun freePreview() = work {
-        require(state.mode == AssistantMode.FREE && state.personalUseAccepted) { "请先确认个人使用约定" }
-        require(state.pending.isEmpty()) { "请先恢复未完成事务" }
+        require(state.mode == AssistantMode.FREE && state.personalUseAccepted) { "Please accept the personal use terms first" }
+        require(state.pending.isEmpty()) { "Please restore the unfinished transaction first" }
         val session = requireNotNull(state.freeSession)
-        require(session.snapshot.packageName == state.packageName) { "请切换到导出记录对应的游戏" }
+        require(session.snapshot.packageName == state.packageName) { "Please switch to the game that matches the export record" }
         withContext(Dispatchers.IO) { device.verifySnapshot(session.snapshot) }
-        val plan = withContext(Dispatchers.Default) { FreeEditEngine.plan(session, requireNotNull(state.freeReview) { "请先导入修改后的文件" }) }
-        if (plan.outputs.isEmpty()) state = state.copy(message = "没有需要重新打包写回的内容变化。")
+        val plan = withContext(Dispatchers.Default) { FreeEditEngine.plan(session, requireNotNull(state.freeReview) { "Please import the modified files first" }) }
+        if (plan.outputs.isEmpty()) state = state.copy(message = "No content changes need to be repackaged and written back.")
         else state = state.copy(preview = plan, previewMode = AssistantMode.FREE)
     }
     fun freeOpenDirectory() = work {
@@ -834,35 +834,35 @@ class AssistantModel(application: Application) : AndroidViewModel(application) {
     fun consumedFreeOpen() { state = state.copy(freeOpenRequest = null, freeOpenDocuments = emptyList()) }
     fun canResumeFree() = settings.contains("freeSession")
     fun freeResume() = work {
-        val id = requireNotNull(settings.getString("freeSession", null)) { "没有可继续的导出记录" }
+        val id = requireNotNull(settings.getString("freeSession", null)) { "No export record to resume" }
         val session = withContext(Dispatchers.IO) { freeStore.load(id) }
-        require(session.snapshot.packageName == state.packageName) { "上次导出的游戏为 ${session.snapshot.packageName}，请先选择该游戏" }
-        state = state.copy(freeSession = session, freeReview = null, message = "已载入上次导出记录，可打开目录或导入修改。")
+        require(session.snapshot.packageName == state.packageName) { "The last exported game is ${session.snapshot.packageName}. Please select that game first." }
+        state = state.copy(freeSession = session, freeReview = null, message = "Loaded the last export record. You can open the folder or import your changes.")
     }
     fun consumedFolderRequest() { state = state.copy(openFolderRequest = null) }
     fun backupNow() = work {
-        require(state.pending.isEmpty()) { "请先恢复未完成事务，再备份当前存档" }
-        state = state.copy(message = "正在检查游戏是否退出，并备份本地 .data 与 XML…")
+        require(state.pending.isEmpty()) { "Please restore the unfinished transaction before backing up the current save" }
+        state = state.copy(message = "Checking whether the game has exited and backing up the local .data and XML…")
         val info = withContext(Dispatchers.IO) { BackupArchive.create(archiveDirectory, device.backup(state.packageName.trim(), android.os.Process.myUid() / 100000)) }
         refreshBackups()
         val tree = state.folder
         if (tree != null) exportToFolder(info, tree)
-        else state = state.copy(message = "${state.backupNames["archive:${info.file.name}"]} 已保存到应用内；可选择文件夹导出。")
+        else state = state.copy(message = "${state.backupNames["archive:${info.file.name}"]} saved inside the app; you can choose a folder to export it.")
     }
     fun exportOriginal(id: String) = work {
-        val tree = requireNotNull(state.folder) { "请先选择本地备份文件夹" }
+        val tree = requireNotNull(state.folder) { "Please choose a local backup folder first" }
         val info = withContext(Dispatchers.IO) { BackupArchive.create(File(getApplication<Application>().cacheDir, "backup-exports"), repository.originals(id)) }
         try { exportToFolder(info, tree, state.backupNames["transaction:$id"]) }
         finally { withContext(Dispatchers.IO) { info.file.delete() } }
     }
     fun exportArchive(info: BackupInfo) = work {
-        val tree = requireNotNull(state.folder) { "请先选择本地备份文件夹" }
+        val tree = requireNotNull(state.folder) { "Please choose a local backup folder first" }
         require(info.file.canonicalFile.parentFile == archiveDirectory.canonicalFile)
         exportToFolder(info, tree)
     }
     private suspend fun exportToFolder(info: BackupInfo, tree: String, label: String? = state.backupNames["archive:${info.file.name}"]) {
         val name = "${label ?: info.file.nameWithoutExtension}.zip"
         withContext(Dispatchers.IO) { BackupDestination.write(getApplication(), Uri.parse(tree), info.file, name) }
-        state = state.copy(message = "备份已导出并校验：${info.count} 个文件。$name", openFolderRequest = if (state.autoOpenFolder) tree else null)
+        state = state.copy(message = "Backup exported and verified: ${info.count} files. $name", openFolderRequest = if (state.autoOpenFolder) tree else null)
     }
 }

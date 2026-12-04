@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         fun chooseFolder() {
             runCatching {
                 folderPicker.launch(BackupDestination.pickerIntent(model.state.folder?.let(android.net.Uri::parse)))
-            }.onFailure { model.notice("无法打开系统目录选择器，请确认设备已启用文件管理器。") }
+            }.onFailure { model.notice("Unable to open the system folder picker. Make sure a file manager is enabled on your device.") }
         }
         fun openFolder() {
             val uri = model.state.folder?.let(android.net.Uri::parse)
@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
             // Android 9 DocumentsUI can crash on ACTION_VIEW of a tree-document URI.
             // OPEN_DOCUMENT_TREE + INITIAL_URI uses its supported navigation path instead.
             runCatching { folderBrowser.launch(BackupDestination.pickerIntent(uri)) }
-                .onFailure { model.notice("备份仍保留。无法自动打开文件夹，请在系统文件管理器中打开：" + BackupDestination.label(uri)) }
+                .onFailure { model.notice("The backup is still kept. The folder could not be opened automatically; open it in your system file manager:" + BackupDestination.label(uri)) }
         }
         setContent {
             val state = model.state
@@ -53,17 +53,17 @@ class MainActivity : ComponentActivity() {
                     model.consumedFreeOpen()
                     runCatching { startActivity(FreeEditDocuments.chooser(android.net.Uri.parse(uri), state.freeOpenDirectory, state.freeOpenMime,
                         state.freeOpenDocuments.map(android.net.Uri::parse))) }
-                        .onFailure { model.notice("文件已导出。未能打开应用选择器，请安装能处理该目录或文件的应用，或改用“选择文件导入”。") }
+                        .onFailure { model.notice("Files exported. The app picker could not be opened; install an app that can handle this folder or file, or use Select files to import instead.") }
                 }
             }
             AssistantApp(model, ::chooseFolder, ::openFolder, {
                 runCatching { backupPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
-                    .onFailure { model.notice("无法打开备份文件选择器，请检查系统文件管理器。") }
+                    .onFailure { model.notice("Unable to open the backup file picker. Check your system file manager.") }
             }, {
                 runCatching { freeFolderPicker.launch(BackupDestination.pickerIntent(model.state.freeFolder?.let(android.net.Uri::parse))) }
-                    .onFailure { model.notice("无法打开自由编辑目录选择器。") }
+                    .onFailure { model.notice("Unable to open the Free Edit folder picker.") }
             }, {
-                runCatching { freeFilePicker.launch(arrayOf("*/*")) }.onFailure { model.notice("无法打开文件选择器。") }
+                runCatching { freeFilePicker.launch(arrayOf("*/*")) }.onFailure { model.notice("Unable to open the file picker.") }
             })
         }
     }

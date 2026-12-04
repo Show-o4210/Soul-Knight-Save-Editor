@@ -57,7 +57,7 @@ import kotlinx.coroutines.isActive
         val letterPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) } }
         val messagePaint = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL) } }
         Canvas(Modifier.fillMaxSize().background(Color(0xFF1D1330)).clickable(onClick = onDismiss)
-            .testTag("showcheer-egg").semantics { contentDescription = "SHOWCHEER 彩蛋，点击任意位置退出" }.onSizeChanged { viewport = it }) {
+            .testTag("showcheer-egg").semantics { contentDescription = "SHOWCHEER easter egg. Tap anywhere to exit" }.onSizeChanged { viewport = it }) {
             val width = size.width / density
             val height = size.height / density
             val radius = minOf(24f, width / (CheerPhysics.WORD.length * 2 + 2), height / 12)
@@ -81,10 +81,10 @@ import kotlinx.coroutines.isActive
                     val opacity = if (reduced) 1.0 else ((elapsed - CheerPhysics.FORM_AT) / .35).coerceIn(0.0, 1.0)
                     messagePaint.textSize = minOf(15f * density, size.width / 23)
                     messagePaint.color = android.graphics.Color.argb((opacity * 194).toInt(), 255, 255, 255)
-                    drawText(if (firstDiscovery) "骑士档案馆 · 保持好奇。" else "欢迎回来，骑士。", size.width / 2, size.height * .53f, messagePaint)
+                    drawText(if (firstDiscovery) "Knight's Archive · Stay curious." else "Welcome back, Knight.", size.width / 2, size.height * .53f, messagePaint)
                     messagePaint.textSize = 11f * density
                     messagePaint.color = 0x66FFFFFF
-                    drawText("点击任意位置退出", size.width / 2, size.height * .88f, messagePaint)
+                    drawText("Tap anywhere to exit", size.width / 2, size.height * .88f, messagePaint)
                 }
             }
         }

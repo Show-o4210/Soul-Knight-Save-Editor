@@ -23,8 +23,8 @@ class SaveSearchQuery(val directory: String, val depth: Int, globs: List<String>
     /** Fixed find grammar only; a strategy cannot supply arbitrary shell syntax. */
     fun findCommand(root: String): String {
         val match = Regex("^/data/user/([0-9]+)/([^/]+)$").matchEntire(root)
-            ?: throw IllegalArgumentException("扫描根目录无效")
-        require(SaveLayout.packagePattern.matches(match.groupValues[2])) { "扫描根目录无效" }
+            ?: throw IllegalArgumentException("Invalid scan root directory")
+        require(SaveLayout.packagePattern.matches(match.groupValues[2])) { "Invalid scan root directory" }
         val terms = globs.joinToString(" -o ") { "-name '$it'" }
         val expression = if (globs.size == 1) terms else "\\( $terms \\)"
         return "find '$root/$directory' -maxdepth $depth -type f $expression"
@@ -45,7 +45,7 @@ class ChannelSearchStrategy(val id: String, sources: Map<SaveSource, SaveSearchQ
 
 object ChannelSearchStrategies {
     fun forPackage(packageName: String): ChannelSearchStrategy {
-        require(SaveLayout.packagePattern.matches(packageName)) { "包名无效" }
+        require(SaveLayout.packagePattern.matches(packageName)) { "Invalid package name" }
         return when (packageName) {
             "com.ChillyRoom.DungeonShooter" -> OriginalChannelSearch.strategy
             "com.liangwu.yuanqiqishi.vivo" -> VivoChannelSearch.strategy

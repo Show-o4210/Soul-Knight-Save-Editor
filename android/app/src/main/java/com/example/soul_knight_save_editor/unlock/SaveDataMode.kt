@@ -2,8 +2,8 @@ package com.example.soul_knight_save_editor.unlock
 
 /** The editor's target shard format; selecting it never changes the game's reading flags. */
 enum class SaveDataMode(val label: String, val extension: String, val preserveReadingFlags: Boolean) {
-    LEGACY("旧格式", ".data", false),
-    MODERN("新格式", ".data.new", true);
+    LEGACY("Old format", ".data", false),
+    MODERN("New format", ".data.new", true);
 
     fun select(snapshot: SaveSnapshot): SaveSnapshot = snapshot.copy(
         items = snapshot.items.filter { it.path.endsWith(extension) },

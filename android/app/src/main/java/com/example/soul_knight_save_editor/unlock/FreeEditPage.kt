@@ -19,40 +19,40 @@ import androidx.compose.ui.unit.dp
     var showSources by remember(session?.id) { mutableStateOf(session == null) }
     var showExports by remember(session?.id) { mutableStateOf(false) }
     LazyColumn(modifier.testTag("free-edit-page"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-        item { Panel("自由编辑") {
-            Text("导出 .data 与 XML → 外部应用编辑 → 导入写回", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("仅检查格式与编码，不修正字段、镜像或分片关系。自行修改造成的游戏内异常由用户承担；写入前会自动备份。", style = MaterialTheme.typography.bodySmall)
+        item { Panel("Free Edit") {
+            Text("Export .data and XML → edit in an external app → import and write back", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Only format and encoding are checked; fields, mirrors, and shard relationships are not fixed. Any in-game issues caused by your own edits are your responsibility; a backup is made automatically before writing.", style = MaterialTheme.typography.bodySmall)
             Text(state.packageName, style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ model.tab(WorkspaceTabs.saves) }, enabled = !state.busy) { Text("切换游戏版本") }
-                OutlinedButton(model::freeScan, enabled = !state.busy && state.pending.isEmpty()) { Text("读取文件") }
+                OutlinedButton({ model.tab(WorkspaceTabs.saves) }, enabled = !state.busy) { Text("Switch game version") }
+                OutlinedButton(model::freeScan, enabled = !state.busy && state.pending.isEmpty()) { Text("Load files") }
             }
         } }
         item { Status(state) }
         if (state.pending.isNotEmpty()) item { Panel {
-            Text("有未完成事务，请先恢复。")
-            Button({ model.page(AssistantPage.BACKUPS) }, enabled = !state.busy) { Text("备份与恢复") }
+            Text("There is an unfinished transaction. Restore it first.")
+            Button({ model.page(AssistantPage.BACKUPS) }, enabled = !state.busy) { Text("Backup & restore") }
         } }
-        item { Panel("导出位置") {
-            Text(state.freeFolder?.let { BackupDestination.label(Uri.parse(it)) } ?: "请选择一个供外部应用编辑的本地目录。")
-            OutlinedButton(chooseFolder, enabled = !state.busy) { Text(if (state.freeFolder == null) "选择导出目录" else "更换导出目录") }
-            Text("每次导出创建独立子目录，随后弹出应用选择器。可选择文件管理器或逐文件选择编辑应用。", style = MaterialTheme.typography.bodySmall)
-            Text("XML 默认勾选，按原文导出并写回原配置文件。来源含 .data.new 时保留读取模式；显式修改 XML 开关时按修改值写回。仅旧格式来源将已有读取开关设为 0。", style = MaterialTheme.typography.bodySmall)
+        item { Panel("Export location") {
+            Text(state.freeFolder?.let { BackupDestination.label(Uri.parse(it)) } ?: "Choose a local folder for external apps to edit.")
+            OutlinedButton(chooseFolder, enabled = !state.busy) { Text(if (state.freeFolder == null) "Choose export folder" else "Change export folder") }
+            Text("Each export creates its own subfolder, then the app picker opens. You can choose a file manager or pick an editing app for each file.", style = MaterialTheme.typography.bodySmall)
+            Text("XML is checked by default; it is exported as-is and written back to the original config file. If a source contains .data.new, the read mode is kept; if you explicitly change the XML switch, the changed value is written back. Legacy-format sources only have existing read switches set to 0.", style = MaterialTheme.typography.bodySmall)
             if (state.freeAccounts.size > 1) {
-                Text("无账号文件名的分片，使用以下账号的本地读取开关：", style = MaterialTheme.typography.bodySmall)
+                Text("Shards without an account file name use the local read switch of this account:", style = MaterialTheme.typography.bodySmall)
                 state.freeAccounts.forEach { account ->
                     Row {
                         RadioButton(state.freeAccount == account, { model.freeAccount(account) }, enabled = !state.busy)
-                        Text(if (account.isEmpty()) "默认账号" else "账号 …${account.takeLast(4)}", Modifier.padding(top = 12.dp))
+                        Text(if (account.isEmpty()) "Default account" else "Account …${account.takeLast(4)}", Modifier.padding(top = 12.dp))
                     }
                 }
             }
             if (state.freeSources.isNotEmpty()) {
-                TextButton({ showSources = !showSources }) { Text(if (showSources) "收起待导出文件" else "选择下一次导出文件") }
-                TextButton({ state.freeSources.forEach { model.freeSelect(it.path, true) } }, enabled = !state.busy) { Text("全选 .data 与 XML") }
-                TextButton({ state.freeSources.forEach { model.freeSelect(it.path, false) } }, enabled = !state.busy) { Text("清空选择") }
+                TextButton({ showSources = !showSources }) { Text(if (showSources) "Hide files to export" else "Choose files to export") }
+                TextButton({ state.freeSources.forEach { model.freeSelect(it.path, true) } }, enabled = !state.busy) { Text("Select all .data and XML") }
+                TextButton({ state.freeSources.forEach { model.freeSelect(it.path, false) } }, enabled = !state.busy) { Text("Clear selection") }
                 Button(model::freeExport, enabled = !state.busy && state.pending.isEmpty() && state.freeFolder != null && state.freeSelected.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().testTag("free-export")) { Text("解码并导出 ${state.freeSelected.size} 个文件") }
+                    modifier = Modifier.fillMaxWidth().testTag("free-export")) { Text("Decode and export ${state.freeSelected.size} files") }
             }
         } }
         if (showSources) items(state.freeSources, key = { "source:${it.path}" }) { source -> Panel {
@@ -62,38 +62,38 @@ import androidx.compose.ui.unit.dp
             Text(source.codec.label, style = MaterialTheme.typography.bodySmall)
         } }
         if (session == null && model.canResumeFree()) item { Panel {
-            OutlinedButton(model::freeResume, enabled = !state.busy) { Text("继续上次导出") }
+            OutlinedButton(model::freeResume, enabled = !state.busy) { Text("Resume last export") }
         } }
         if (session != null) {
-            item { Panel("外部编辑与导入") {
-                Text(runCatching { DocumentsContract.getDocumentId(Uri.parse(session.directory)).replace("primary:", "内部存储 / ") }.getOrDefault("上次导出目录"), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(model::freeOpenDirectory, enabled = !state.busy, modifier = Modifier.testTag("free-open-directory")) { Text("打开目录（选择应用）") }
-                Text("编辑完成后再导入。多余文件先比较哈希，再按文件名前缀匹配；多个不同修改版本需自行选择。未匹配的文件会保留在原目录，不写入游戏。", style = MaterialTheme.typography.bodySmall)
-                Button({ model.freeImport() }, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth().testTag("free-import-directory")) { Text("从导出目录导入") }
-                OutlinedButton(chooseFiles, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth()) { Text("选择文件导入") }
-                TextButton({ showExports = !showExports }) { Text(if (showExports) "收起导出文件" else "逐文件打开（${session.entries.size} 个）") }
+            item { Panel("External editing and import") {
+                Text(runCatching { DocumentsContract.getDocumentId(Uri.parse(session.directory)).replace("primary:", "Internal storage / ") }.getOrDefault("Last export folder"), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(model::freeOpenDirectory, enabled = !state.busy, modifier = Modifier.testTag("free-open-directory")) { Text("Open folder (choose app)") }
+                Text("Import after editing. Extra files are compared by hash, then matched by file name prefix; if there are several different edited versions, you choose one. Unmatched files stay in the original folder and are not written to the game.", style = MaterialTheme.typography.bodySmall)
+                Button({ model.freeImport() }, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth().testTag("free-import-directory")) { Text("Import from export folder") }
+                OutlinedButton(chooseFiles, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Choose files to import") }
+                TextButton({ showExports = !showExports }) { Text(if (showExports) "Hide export files" else "Open each file (${session.entries.size})") }
             } }
             if (showExports) items(session.entries, key = { "export:${it.path}" }) { entry -> Panel {
                 Text(entry.name, fontWeight = FontWeight.SemiBold)
-                OutlinedButton({ model.freeOpenFile(entry) }, enabled = !state.busy) { Text("打开文件（选择应用）") }
+                OutlinedButton({ model.freeOpenFile(entry) }, enabled = !state.busy) { Text("Open file (choose app)") }
             } }
         }
         state.freeReview?.let { review ->
-            item { Panel("导入比较") {
-                Text("${review.changed} 份内容变化 · ${review.unresolved} 份待选择 · ${review.ignored.size} 个文件忽略")
+            item { Panel("Import comparison") {
+                Text("${review.changed} changed · ${review.unresolved} to choose · ${review.ignored.size} files ignored")
                 if (review.ignored.isNotEmpty()) {
-                    TextButton({ showIgnored = !showIgnored }) { Text(if (showIgnored) "收起忽略文件" else "查看忽略文件") }
+                    TextButton({ showIgnored = !showIgnored }) { Text(if (showIgnored) "Hide ignored files" else "View ignored files") }
                     if (showIgnored) Text(review.ignored.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                 }
             } }
             items(review.matches, key = { "match:${it.entry.path}" }) { match -> Panel {
                 Text(match.entry.name, fontWeight = FontWeight.SemiBold)
                 Text(when {
-                    match.selected == FreeImportReview.SKIP -> "本次不导入"
-                    match.candidates.isEmpty() -> "没有匹配文件，保持原存档"
-                    match.selected == null -> "发现多个不同的修改版本，请选择一份"
-                    match.chosen!!.document.hash == match.entry.plainHash -> "与导出内容相同，无需写入"
-                    else -> "已选：${match.chosen!!.document.name} · ${match.chosen!!.matchedBy}匹配"
+                    match.selected == FreeImportReview.SKIP -> "Not imported"
+                    match.candidates.isEmpty() -> "No matching file; original save kept"
+                    match.selected == null -> "Multiple different edited versions found; choose one"
+                    match.chosen!!.document.hash == match.entry.plainHash -> "Same as the exported content; no write needed"
+                    else -> "Selected: ${match.chosen!!.document.name} · ${match.chosen!!.matchedBy} match"
                 }, style = MaterialTheme.typography.bodySmall)
                 if (match.candidates.size > 1 || match.selected == FreeImportReview.SKIP) match.candidates.forEach { candidate ->
                     Row {
@@ -101,12 +101,12 @@ import androidx.compose.ui.unit.dp
                         Text("${candidate.document.name}\n${candidate.matchedBy} · ${candidate.document.hash.take(12)}", Modifier.weight(1f).padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (match.candidates.isNotEmpty()) TextButton({ model.freeChoose(match.entry.path, FreeImportReview.SKIP) }, enabled = !state.busy) { Text("本次不导入此文件") }
+                if (match.candidates.isNotEmpty()) TextButton({ model.freeChoose(match.entry.path, FreeImportReview.SKIP) }, enabled = !state.busy) { Text("Don't import this file") }
             } }
             item {
-                if (!state.personalUseAccepted) OutlinedButton(model::requestConsent) { Text("确认个人使用约定") }
+                if (!state.personalUseAccepted) OutlinedButton(model::requestConsent) { Text("Confirm personal use terms") }
                 Button(model::freePreview, enabled = !state.busy && state.pending.isEmpty() && state.personalUseAccepted && review.unresolved == 0 && review.changed > 0,
-                    modifier = Modifier.fillMaxWidth().testTag("free-preview")) { Text("预览重新打包与写回") }
+                    modifier = Modifier.fillMaxWidth().testTag("free-preview")) { Text("Preview repack and write-back") }
             }
         }
     }

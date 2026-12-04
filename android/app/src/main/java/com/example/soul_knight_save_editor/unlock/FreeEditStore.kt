@@ -17,7 +17,7 @@ class FreeEditStore(private val directory: File) {
         require(directory.isDirectory || directory.mkdirs())
         BackupArchive.validate(BackupPayload(session.snapshot.packageName, session.snapshot.user, session.snapshot.files))
         val target = folder(session.id)
-        check(target.mkdir()) { "无法保存自由编辑导出记录" }
+        check(target.mkdir()) { "Unable to save the Free Edit export record" }
         val files = session.snapshot.files.mapIndexed { index, file ->
             durable(File(target, "$index.original"), file.bytes)
             buildJsonObject {
@@ -37,12 +37,12 @@ class FreeEditStore(private val directory: File) {
         }
         val pending = File(target, "manifest.pending")
         durable(pending, manifest.toString().toByteArray(Charsets.UTF_8))
-        check(pending.renameTo(File(target, "manifest.json"))) { "导出记录保存未完成" }
+        check(pending.renameTo(File(target, "manifest.json"))) { "The export record was not saved completely" }
     }
     fun load(id: String): FreeEditSession {
         val target = folder(id)
         val manifestFile = File(target, "manifest.json")
-        require(manifestFile.length() in 1..512 * 1024) { "导出记录不完整" }
+        require(manifestFile.length() in 1..512 * 1024) { "The export record is incomplete" }
         val manifest = Json.parseToJsonElement(manifestFile.readText(Charsets.UTF_8)).jsonObject
         require(manifest.getValue("schema").jsonPrimitive.int == 1 && manifest.getValue("id").jsonPrimitive.content == id)
         val metadata = manifest.getValue("files").jsonArray
@@ -55,7 +55,7 @@ class FreeEditStore(private val directory: File) {
             total += source.length()
             require(total <= BackupArchive.MAX_TOTAL_BYTES)
             val bytes = source.readBytes()
-            require(UnlockEngine.sha(bytes) == obj.getValue("sha").jsonPrimitive.content) { "自由编辑原件校验不一致" }
+            require(UnlockEngine.sha(bytes) == obj.getValue("sha").jsonPrimitive.content) { "Free Edit original verification mismatch" }
             SaveFile(obj.getValue("path").jsonPrimitive.content, bytes, obj.getValue("owner").jsonPrimitive.content,
                 obj.getValue("mode").jsonPrimitive.content, obj.getValue("context").jsonPrimitive.content)
         }
@@ -72,8 +72,8 @@ class FreeEditStore(private val directory: File) {
         require(entries.isNotEmpty() && entries.size <= 128 && entries.map { it.path }.distinct().size == entries.size)
         entries.forEach { entry ->
             val original = files.single { it.path == entry.path && FreeEditEngine.exportable(it) }
-            require(FreeEditEngine.isXml(entry.path) == (entry.codec == FreeCodec.PREFS_XML)) { "自由编辑文件类型不一致" }
-            require(UnlockEngine.sha(FreeEditEngine.plain(original, entry.codec)) == entry.plainHash) { "自由编辑对应关系校验失败" }
+            require(FreeEditEngine.isXml(entry.path) == (entry.codec == FreeCodec.PREFS_XML)) { "Free Edit file types are inconsistent" }
+            require(UnlockEngine.sha(FreeEditEngine.plain(original, entry.codec)) == entry.plainHash) { "Free Edit mapping verification failed" }
         }
         val keepReadingModes = manifest["keepReadingModes"]?.jsonPrimitive?.boolean
             ?: files.any { it.path.endsWith(".data.new") }

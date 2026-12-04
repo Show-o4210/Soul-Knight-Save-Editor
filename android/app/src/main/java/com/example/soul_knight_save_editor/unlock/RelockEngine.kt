@@ -43,24 +43,24 @@ object RelockEngine {
 
     private fun selected(root: JsonObject, field: String, hero: String): Int {
         val element = root[field] ?: return 0
-        val entries = element as? JsonObject ?: error("$field 当前选择格式未知")
+        val entries = element as? JsonObject ?: error("$field: current selection format is unknown")
         val value = entries[hero] ?: return 0
-        return number(value)?.takeIf { it >= 0 } ?: error("$hero 的 $field 当前选择格式未知")
+        return number(value)?.takeIf { it >= 0 } ?: error("$hero's $field: current selection format is unknown")
     }
 
     private fun selectedSkill(root: JsonObject, nodes: Map<String, Element>, account: String, hero: String): Int {
         val gameValue = selected(root, "heroSkill", hero)
         val node = nodes[key(account, "c_${hero}_skill")]
-        val prefValue = if (node == null) 0 else integer(node)?.takeIf { it >= 0 } ?: error("当前技能 XML 格式未知")
-        require(gameValue == prefValue) { "当前技能 XML 与 game.data 镜像不一致" }
+        val prefValue = if (node == null) 0 else integer(node)?.takeIf { it >= 0 } ?: error("Current skill XML format is unknown")
+        require(gameValue == prefValue) { "The current skill XML and game.data mirror are inconsistent" }
         return gameValue
     }
 
     private fun superHeroChoices(root: JsonObject, nodes: Map<String, Element>, account: String): Pair<Int, Int> {
         val element = root["superHeroInHeroRoom"]
-        val gameValue = if (element == null) 0 else number(element)?.takeIf { it >= 0 } ?: error("大厅角色选择格式未知")
+        val gameValue = if (element == null) 0 else number(element)?.takeIf { it >= 0 } ?: error("Lobby hero selection format is unknown")
         val node = nodes[key(account, "super_hero_in_hero_room")]
-        val prefValue = if (node == null) 0 else integer(node)?.takeIf { it >= 0 } ?: error("大厅角色 XML 格式未知")
+        val prefValue = if (node == null) 0 else integer(node)?.takeIf { it >= 0 } ?: error("Lobby hero XML format is unknown")
         return gameValue to prefValue
     }
 
@@ -81,25 +81,25 @@ object RelockEngine {
         hero: Hero, role: Boolean = false, skin: Int? = null, skill: Int? = null): String? = runCatching {
         if (role || skin != null) {
             val current = selected(root, "currentSkinDatas", hero.name)
-            if (current != 0 && (role || current == skin)) require(baseSkinAvailable(root, hero)) { "基础皮肤缺失、未解锁或镜像不一致，无法回退" }
+            if (current != 0 && (role || current == skin)) require(baseSkinAvailable(root, hero)) { "The base skin is missing, locked, or its mirror is inconsistent; cannot fall back" }
         }
         if (role || skill != null) {
             val current = selectedSkill(root, nodes, account, hero.name)
-            if (current != 0 && (role || current == skill)) require(baseSkillAvailable(root, nodes, account, hero)) { "基础技能缺失、未解锁或镜像不一致，无法回退" }
+            if (current != 0 && (role || current == skill)) require(baseSkillAvailable(root, nodes, account, hero)) { "The base skill is missing, locked, or its mirror is inconsistent; cannot fall back" }
         }
         if (role) {
             val (gameChoice, prefChoice) = superHeroChoices(root, nodes, account)
             if (hero.index == gameChoice || hero.index == prefChoice) {
-                require(gameChoice == prefChoice) { "大厅角色 XML 与 game.data 镜像不一致" }
+                require(gameChoice == prefChoice) { "The lobby hero XML and game.data mirror are inconsistent" }
                 val base = catalog.heroes.singleOrNull { it.index == 0 }
-                require(base?.unlocked == true && bool(root.getValue("heroUnlock").jsonObject[base.name]) == true) { "基础角色未解锁或镜像不一致，无法回退" }
+                require(base?.unlocked == true && bool(root.getValue("heroUnlock").jsonObject[base.name]) == true) { "The base hero is locked or its mirror is inconsistent; cannot fall back" }
             }
         }
     }.exceptionOrNull()?.message
 
     fun inspect(gameBytes: ByteArray?, prefsBytes: ByteArray, account: String, scope: RelockScope,
         originals: List<RelockOriginal> = emptyList()): RelockInventory {
-        if (gameBytes == null) return RelockInventory(skipped = listOf("重新锁定需要 game.data 与 XML 同步核对，当前为 XML 单文件模式，已跳过"))
+        if (gameBytes == null) return RelockInventory(skipped = listOf("Re-locking requires game.data and XML to be verified together; only a single XML file is available, so it was skipped"))
         return prepare(gameBytes, prefsBytes, account, scope, originals).inventory()
     }
 
@@ -116,9 +116,9 @@ object RelockEngine {
         val skipped = mutableListOf<String>()
         fun lock(node: Element, suffix: String, valid: (Element) -> Boolean, fallback: String?): Lock? {
             history.forEach { old -> old[key(account, suffix)]?.let {
-                if (it.tagName == node.tagName && valid(it)) return Lock(raw(it), "解锁前原值")
+                if (it.tagName == node.tagName && valid(it)) return Lock(raw(it), "Original value before unlock")
             } }
-            return fallback?.takeIf { useReference }?.let { Lock(it, "B站 8.7 实测参考") }
+            return fallback?.takeIf { useReference }?.let { Lock(it, "Bilibili 8.7 observed reference") }
         }
         val heroLocks = linkedMapOf<Int, Lock>()
         val skinLocks = linkedMapOf<SkinId, Lock>()
@@ -130,11 +130,11 @@ object RelockEngine {
             if (hero.index != 0 && hero.unlocked == true) {
                 val node = nodes.getValue(key(account, "c${hero.index}_unlock"))
                 val problem = choiceProblem(root, nodes, account, catalog, hero, role = true)
-                if (bool(heroMirror[hero.name]) != true) skipped += "${hero.name}：角色镜像不一致，已跳过"
-                else if (problem != null) skipped += "${hero.name}：$problem，已跳过" else {
+                if (bool(heroMirror[hero.name]) != true) skipped += "${hero.name}: hero mirror inconsistent; skipped"
+                else if (problem != null) skipped += "${hero.name}: $problem; skipped" else {
                     val fallback = if (hero.index in 1..41 && node.tagName == "string") "false" else null
                     val state = lock(node, "c${hero.index}_unlock", { roleValue(it) == false }, fallback)
-                    if (state == null) skipped += "${hero.name}：没有已知的角色原锁值，已跳过" else heroLocks[hero.index] = state
+                    if (state == null) skipped += "${hero.name}: no known original lock value for this hero; skipped" else heroLocks[hero.index] = state
                 }
             }
             hero.skins.filter { it.key != 0 && it.value == 1 }.forEach { (id, _) ->
@@ -142,11 +142,11 @@ object RelockEngine {
                 val entries = skinMirror[hero.name] as? JsonArray
                 val matched = entries?.singleOrNull { number((it as? JsonObject)?.get("Key")) == id }
                 val problem = choiceProblem(root, nodes, account, catalog, hero, skin = id)
-                if (number((matched as? JsonObject)?.get("Value")) != 1) skipped += "${hero.name} / 皮肤 #$id：镜像不一致，已跳过"
-                else if (problem != null) skipped += "${hero.name} / 皮肤 #$id：$problem，已跳过" else {
+                if (number((matched as? JsonObject)?.get("Value")) != 1) skipped += "${hero.name} / Skin #$id: mirror inconsistent; skipped"
+                else if (problem != null) skipped += "${hero.name} / Skin #$id: $problem; skipped" else {
                     val node = nodes.getValue(key(account, "c${hero.index}_skin$id"))
                     val state = lock(node, "c${hero.index}_skin$id", { integer(it)?.let { value -> value != 1 } == true }, referenceSkins[target]?.toString())
-                    if (state == null) skipped += "${hero.name} / 皮肤 #$id：没有已知的皮肤原锁值，已跳过" else skinLocks[target] = state
+                    if (state == null) skipped += "${hero.name} / Skin #$id: no known original lock value for this skin; skipped" else skinLocks[target] = state
                 }
             }
             val prefix = key(account, "c_${hero.name}_skill_")
@@ -158,11 +158,11 @@ object RelockEngine {
                 val entries = validSkills(skillMirror?.get(hero.name))
                 val matched = entries?.singleOrNull { number((it as? JsonObject)?.get("Key")) == id }
                 val problem = choiceProblem(root, nodes, account, catalog, hero, skill = id)
-                if (bool((matched as? JsonObject)?.get("Value")) != true) skipped += "${hero.name} / 技能 #$id：镜像缺失或不一致，已跳过"
-                else if (problem != null) skipped += "${hero.name} / 技能 #$id：$problem，已跳过" else {
+                if (bool((matched as? JsonObject)?.get("Value")) != true) skipped += "${hero.name} / Skill #$id: mirror missing or inconsistent; skipped"
+                else if (problem != null) skipped += "${hero.name} / Skill #$id: $problem; skipped" else {
                     val suffix = "c_${hero.name}_skill_${id}_unlock"
                     val state = lock(node, suffix, { integer(it) == 0 }, if (suffix in referenceSkills) "0" else null)
-                    if (state == null) skipped += "${hero.name} / 技能 #$id：没有已知的技能原锁值，已跳过" else skillLocks[target] = state
+                    if (state == null) skipped += "${hero.name} / Skill #$id: no known original lock value for this skill; skipped" else skillLocks[target] = state
                 }
             }
         }
@@ -171,18 +171,18 @@ object RelockEngine {
 
     fun patch(gameBytes: ByteArray?, prefsBytes: ByteArray, account: String, scope: RelockScope,
         originals: List<RelockOriginal> = emptyList(), selection: UnlockSelection, preserveReadingFlags: Boolean = false): UnlockPatch {
-        requireNotNull(gameBytes) { "重新锁定需要 game.data 与 XML 同步核对" }
-        require(selection.relock) { "未选择重新锁定操作" }
+        requireNotNull(gameBytes) { "Re-locking requires game.data and XML to be verified together" }
+        require(selection.relock) { "No re-lock operation selected" }
         require(!selection.levels && selection.levelHeroes.isEmpty() && !selection.pets && selection.petIds.isEmpty()) {
-            "重新锁定只支持角色、皮肤和技能；等级与宠物需单独操作"
+            "Re-locking supports only heroes, skins, and skills; levels and pets must be handled separately"
         }
-        require(selection.heroes.isNotEmpty() || selection.skins.isNotEmpty() || selection.skills || selection.skillIds.isNotEmpty()) { "请先选择要重新锁定的内容" }
+        require(selection.heroes.isNotEmpty() || selection.skins.isNotEmpty() || selection.skills || selection.skillIds.isNotEmpty()) { "Select what you want to re-lock first" }
         val prepared = prepare(gameBytes, prefsBytes, account, scope, originals)
         val catalog = prepared.catalog
         val byIndex = catalog.heroes.associateBy { it.index }
         require(selection.heroes.all { it in byIndex } && selection.skins.all { it.skin in byIndex[it.hero]?.skins.orEmpty() } &&
             selection.skillIds.all { it.hero in byIndex && it.skill >= 0 &&
-                key(account, "c_${byIndex.getValue(it.hero).name}_skill_${it.skill}_unlock") in prepared.nodes }) { "不能重新锁定未知条目" }
+                key(account, "c_${byIndex.getValue(it.hero).name}_skill_${it.skill}_unlock") in prepared.nodes }) { "Cannot re-lock an unknown entry" }
         val heroes = selection.heroes.intersect(prepared.heroLocks.keys)
         val skins = selection.skins.intersect(prepared.skinLocks.keys)
         val skillTargets = if (selection.skills) prepared.skillLocks.keys else selection.skillIds.intersect(prepared.skillLocks.keys)
@@ -196,7 +196,7 @@ object RelockEngine {
             val state = prepared.heroLocks.getValue(index)
             text = UnlockEngine.replaceXml(text, prepared.nodes.getValue(key(account, "c${index}_unlock")), state.raw)
             heroMirror[hero.name] = JsonPrimitive(false)
-            changes += "角色 ${hero.name}：重新锁定（${state.source}：${state.raw}）"
+            changes += "Hero ${hero.name}: re-locked (${state.source}: ${state.raw})"
         }
         skins.sortedWith(compareBy({ it.hero }, { it.skin })).forEach { id ->
             val hero = byIndex.getValue(id.hero)
@@ -205,7 +205,7 @@ object RelockEngine {
             skinMirror[hero.name] = JsonArray(skinMirror.getValue(hero.name).jsonArray.map {
                 if (number(it.jsonObject["Key"]) == id.skin) JsonObject(it.jsonObject + ("Value" to JsonPrimitive(state.raw.toInt()))) else it
             })
-            changes += "${hero.name} / 皮肤 #${id.skin}：重新锁定（${state.source}：${state.raw}）"
+            changes += "${hero.name} / Skin #${id.skin}: re-locked (${state.source}: ${state.raw})"
         }
         skillTargets.sortedWith(compareBy({ it.hero }, { it.skill })).forEach { id ->
             val hero = byIndex.getValue(id.hero)
@@ -214,7 +214,7 @@ object RelockEngine {
             skillMirror!![hero.name] = JsonArray(skillMirror.getValue(hero.name).jsonArray.map {
                 if (number(it.jsonObject["Key"]) == id.skill) JsonObject(it.jsonObject + ("Value" to JsonPrimitive(false))) else it
             })
-            changes += "${hero.name} / 技能 #${id.skill}：重新锁定（${state.source}）"
+            changes += "${hero.name} / Skill #${id.skill}: re-locked (${state.source})"
         }
         val choiceFields = linkedMapOf<String, JsonElement>()
         val currentSkins = (prepared.root["currentSkinDatas"] as? JsonObject)?.toMutableMap()
@@ -227,7 +227,7 @@ object RelockEngine {
                 if (current != 0 && (index in heroes || SkinId(index, current) in skins)) {
                     currentSkins!![hero.name] = JsonPrimitive(0)
                     choiceFields["currentSkinDatas"] = JsonObject(currentSkins)
-                    changes += "${hero.name}：当前皮肤 $current → 基础皮肤 #0"
+                    changes += "${hero.name}: current skin $current → base skin #0"
                 }
             }
             if (index in heroes || skillTargets.any { it.hero == index }) {
@@ -236,28 +236,28 @@ object RelockEngine {
                     currentSkills!![hero.name] = JsonPrimitive(0)
                     choiceFields["heroSkill"] = JsonObject(currentSkills)
                     text = UnlockEngine.replaceXml(text, prepared.nodes.getValue(key(account, "c_${hero.name}_skill")), "0")
-                    changes += "${hero.name}：当前技能 $current → 基础技能 #0（同步 XML）"
+                    changes += "${hero.name}: current skill $current → base skill #0 (synced to XML)"
                 }
             }
         }
         if (heroes.isNotEmpty()) {
             val (current, xmlCurrent) = superHeroChoices(prepared.root, prepared.nodes, account)
             if (current in heroes || xmlCurrent in heroes) {
-                require(current == xmlCurrent) { "大厅角色 XML 与 game.data 镜像不一致" }
+                require(current == xmlCurrent) { "The lobby hero XML and game.data mirror are inconsistent" }
                 choiceFields["superHeroInHeroRoom"] = JsonPrimitive(0)
                 text = UnlockEngine.replaceXml(text, prepared.nodes.getValue(key(account, "super_hero_in_hero_room")), "0")
-                changes += "大厅角色 ${byIndex.getValue(current).name} → 基础角色 #0（同步 XML）"
+                changes += "Lobby hero ${byIndex.getValue(current).name} → base hero #0 (synced to XML)"
             }
         }
         val skipped = mutableListOf<String>()
-        if (0 in selection.heroes) skipped += "基础角色已保留"
-        if (selection.skins.any { it.skin == 0 }) skipped += "基础皮肤已保留"
-        if (selection.skillIds.any { it.skill == 0 }) skipped += "基础技能已保留"
+        if (0 in selection.heroes) skipped += "Base hero kept"
+        if (selection.skins.any { it.skin == 0 }) skipped += "Base skin kept"
+        if (selection.skillIds.any { it.skill == 0 }) skipped += "Base skill kept"
         val selectedDescriptions = mutableSetOf<String>()
-        (selection.heroes - heroes - 0).forEach { selectedDescriptions += byIndex.getValue(it).name + "：" }
-        (selection.skins - skins).filter { it.skin != 0 }.forEach { selectedDescriptions += "${byIndex.getValue(it.hero).name} / 皮肤 #${it.skin}：" }
-        (selection.skillIds - skillTargets).filter { it.skill != 0 }.forEach { selectedDescriptions += "${byIndex.getValue(it.hero).name} / 技能 #${it.skill}：" }
-        skipped += prepared.skipped.filter { line -> (selection.skills && " / 技能 #" in line) || selectedDescriptions.any { line.startsWith(it) } }
+        (selection.heroes - heroes - 0).forEach { selectedDescriptions += byIndex.getValue(it).name + ": " }
+        (selection.skins - skins).filter { it.skin != 0 }.forEach { selectedDescriptions += "${byIndex.getValue(it.hero).name} / Skin #${it.skin}: " }
+        (selection.skillIds - skillTargets).filter { it.skill != 0 }.forEach { selectedDescriptions += "${byIndex.getValue(it.hero).name} / Skill #${it.skill}: " }
+        skipped += prepared.skipped.filter { line -> (selection.skills && " / Skill #" in line) || selectedDescriptions.any { line.startsWith(it) } }
         changes += skipped.distinct()
         val fields = mutableMapOf<String, JsonElement>("heroUnlock" to JsonObject(heroMirror), "skinLock" to JsonObject(skinMirror))
         if (skillMirror != null && skillTargets.isNotEmpty()) fields["heroSkillUnlock"] = JsonObject(skillMirror)
@@ -269,7 +269,7 @@ object RelockEngine {
             UnlockEngine.localReadingFlags(changedPrefs, account) else changedPrefs to emptyList()
         changes += flags
         UnlockEngine.catalog(encodedGame, encodedPrefs, account)
-        require(UnlockEngine.game(encodedGame) == patched) { "重新锁定镜像编码复验失败" }
+        require(UnlockEngine.game(encodedGame) == patched) { "Re-lock mirror encoding re-verification failed" }
         val checkedNodes = UnlockEngine.prefs(encodedPrefs)
         heroes.forEach { require(roleValue(checkedNodes.getValue(key(account, "c${it}_unlock"))) == false) }
         skins.forEach { require(integer(checkedNodes[key(account, "c${it.hero}_skin${it.skin}")]) == prepared.skinLocks.getValue(it).raw.toInt()) }

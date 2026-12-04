@@ -22,7 +22,7 @@ class CheerTrigger(private var discovered: Boolean) {
             return CheerTap(triggered = true, firstDiscovery = first)
         }
         return CheerTap(hint = if (replay) null else when (threshold - count) {
-            3 -> "再点击 3 次……"; 2 -> "好像有东西松动了"; 1 -> "最后一下！"; else -> null
+            3 -> "Tap 3 more times……"; 2 -> "Something feels loose"; 1 -> "Last one!"; else -> null
         })
     }
 }

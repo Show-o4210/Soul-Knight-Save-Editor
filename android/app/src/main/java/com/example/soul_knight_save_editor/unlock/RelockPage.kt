@@ -11,17 +11,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private val relockHelp = HelpTopic("重新锁定", "优先恢复本工具备份中解锁前的原值；无可用备份时，只使用已核对且匹配当前版本的锁值。基础角色、基础皮肤和基础技能保留。锁值未知或镜像不一致的条目会跳过。\n\nXML 与 .data 镜像一同处理；如果当前使用的角色、皮肤或技能被锁定，会在预览中列出回退到基础内容的变化。请查看预览后再应用。")
+private val relockHelp = HelpTopic("Relock", "Restores the pre-unlock values from this tool's backups first; if no backup is available, only verified lock values matching the current version are used. Base heroes, base skins, and base skills are kept. Entries with unknown lock values or inconsistent mirrors are skipped.\n\nXML and .data mirrors are handled together; if the hero, skin, or skill in use is locked, the preview lists the fallback to base content. Review the preview before applying.")
 
 @Composable internal fun CharacterActionSelector(relock: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(!relock, { onChange(false) }, enabled = enabled, label = { Text("解锁") },
+            FilterChip(!relock, { onChange(false) }, enabled = enabled, label = { Text("Unlock") },
                 modifier = Modifier.testTag("characters-unlock"))
-            FilterChip(relock, { onChange(true) }, enabled = enabled, label = { Text("重新锁定") },
+            FilterChip(relock, { onChange(true) }, enabled = enabled, label = { Text("Relock") },
                 modifier = Modifier.testTag("characters-relock"))
         }
-        Text("切换操作会清空当前模式的角色页选择。", style = MaterialTheme.typography.labelSmall)
+        Text("Switching clears the current mode's hero page selections.", style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -44,62 +44,62 @@ private val relockHelp = HelpTopic("重新锁定", "优先恢复本工具备份�
     Column(modifier) {
         LazyColumn(Modifier.weight(1f).testTag("characters-relock-list"), verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 14.dp)) {
-            item { Panel(title = "角色", help = relockHelp) {
+            item { Panel(title = "Heroes", help = relockHelp) {
                 CharacterActionSelector(true, !state.busy, onRelock)
-                Text("优先恢复解锁前原值；基础内容保留，锁值未知的条目跳过。")
-                Text("同步 XML 与 .data；正在使用的内容被锁定时回退基础内容，并列入预览。", style = MaterialTheme.typography.bodySmall)
+                Text("Restores pre-unlock values first; base content is kept, and entries with unknown lock values are skipped.")
+                Text("Syncs XML and .data; if content in use gets locked, it falls back to base content and is listed in the preview.", style = MaterialTheme.typography.bodySmall)
                 if (catalog == null) {
-                    Text("请先读取存档。")
-                    OutlinedButton(onSaves, enabled = !state.busy) { Text("前往存档") }
+                    Text("Load a save first.")
+                    OutlinedButton(onSaves, enabled = !state.busy) { Text("Go to saves") }
                 }
             } }
-            item { Panel(title = "重新锁定范围", help = relockHelp) {
+            item { Panel(title = "Relock scope", help = relockHelp) {
                 Text(state.relockMessage, style = MaterialTheme.typography.bodySmall)
                 if (inventory != null) {
-                    Text("可重新锁定：角色 ${inventory.heroes.size} · 皮肤 ${inventory.skins.size} · 技能 ${inventory.skills.size}")
+                    Text("Can relock: heroes ${inventory.heroes.size} · skins ${inventory.skins.size} · skills ${inventory.skills.size}")
                     if (inventory.skipped.isNotEmpty()) TextButton({ showSkipped = !showSkipped }) {
-                        Text(if (showSkipped) "收起跳过说明（${inventory.skipped.size} 项）" else "查看跳过说明（${inventory.skipped.size} 项）")
+                        Text(if (showSkipped) "Hide skip details (${inventory.skipped.size})" else "View skip details (${inventory.skipped.size})")
                     }
                 }
             } }
             if (showSkipped) items(inventory?.skipped.orEmpty()) { reason -> Panel {
                 Text(reason, style = MaterialTheme.typography.bodySmall)
             } }
-            if (catalog != null && quick) item { Panel(title = "批量重新锁定", help = relockHelp) {
-                CheckLine("重新锁定已确认的全部角色", state.choices.quickRoles,
+            if (catalog != null && quick) item { Panel(title = "Batch relock", help = relockHelp) {
+                CheckLine("Relock all confirmed heroes", state.choices.quickRoles,
                     !state.busy && inventory?.heroes?.isNotEmpty() == true) {
                     onQuick(it, state.choices.quickSkins, state.choices.quickSkills)
                 }
-                CheckLine("重新锁定已确认的全部皮肤", state.choices.quickSkins,
+                CheckLine("Relock all confirmed skins", state.choices.quickSkins,
                     !state.busy && inventory?.skins?.isNotEmpty() == true) {
                     onQuick(state.choices.quickRoles, it, state.choices.quickSkills)
                 }
-                CheckLine("重新锁定已确认的全部技能", state.choices.quickSkills,
+                CheckLine("Relock all confirmed skills", state.choices.quickSkills,
                     !state.busy && inventory?.skills?.isNotEmpty() == true) {
                     onQuick(state.choices.quickRoles, state.choices.quickSkins, it)
                 }
             } }
             item { Status(state) }
             if (state.pending.isNotEmpty()) item { Panel {
-                Text("有未完成的写回，请先恢复", fontWeight = FontWeight.Bold)
-                Button(onBackups, enabled = !state.busy) { Text("前往备份与恢复") }
+                Text("An unfinished write-back exists. Restore it first", fontWeight = FontWeight.Bold)
+                Button(onBackups, enabled = !state.busy) { Text("Go to Backup & Restore") }
             } }
-            if (!state.personalUseAccepted) item { TextButton(onConsent) { Text("先确认个人使用约定") } }
+            if (!state.personalUseAccepted) item { TextButton(onConsent) { Text("Confirm personal use first") } }
             if (catalog != null && !quick) {
-                item { Panel(title = "选择重新锁定的内容", help = relockHelp) {
-                    OutlinedTextField(query, { query = it }, label = { Text("角色名称或编号") }, singleLine = true,
+                item { Panel(title = "Choose what to relock", help = relockHelp) {
+                    OutlinedTextField(query, { query = it }, label = { Text("Hero name or ID") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
-                    CheckLine("只看已选角色条目", selectedOnly, true) { selectedOnly = it }
-                    Text("角色 ${selection.heroes.size} · 皮肤 ${selection.skins.size} · 技能 ${selection.skillIds.size} 项待重新锁定")
+                    CheckLine("Show selected heroes only", selectedOnly, true) { selectedOnly = it }
+                    Text("Heroes ${selection.heroes.size} · skins ${selection.skins.size} · skills ${selection.skillIds.size} to relock")
                     TextButton({
                         val ids = heroes.map { it.index }.toSet()
                         onSelect(selection.copy(heroes = selection.heroes + inventory?.heroes.orEmpty().filter { it in ids },
                             skins = selection.skins + inventory?.skins.orEmpty().filter { it.hero in ids },
                             skillIds = selection.skillIds + inventory?.skills.orEmpty().filter { it.hero in ids }))
-                    }, enabled = !state.busy && inventory != null) { Text("选择搜索结果的全部可重新锁定内容") }
-                    TextButton({ onSelect(UnlockSelection(relock = true)) }, enabled = !state.busy) { Text("清空重新锁定选择") }
+                    }, enabled = !state.busy && inventory != null) { Text("Select everything relockable in the search results") }
+                    TextButton({ onSelect(UnlockSelection(relock = true)) }, enabled = !state.busy) { Text("Clear relock selection") }
                 } }
-                if (heroes.isEmpty()) item { Panel { Text("没有匹配条目，试试角色内部名或编号。") } }
+                if (heroes.isEmpty()) item { Panel { Text("No matching entries. Try the hero's internal name or ID.") } }
                 items(heroes, key = { "relock-hero-${it.index}" }) { hero ->
                     RelockHeroCard(hero, state, onSelect)
                 }
@@ -116,10 +116,10 @@ private val relockHelp = HelpTopic("重新锁定", "优先恢复本工具备份�
     Panel(title = hero.label(), help = relockHelp) {
         val canRelockHero = hero.index in inventory?.heroes.orEmpty()
         CheckLine(when {
-            hero.index == 0 -> "基础角色保留"
-            hero.unlocked != true -> "角色未解锁或状态不可用"
-            !canRelockHero -> "角色暂不可重新锁定，请查看跳过说明"
-            else -> "重新锁定角色"
+            hero.index == 0 -> "Base hero kept"
+            hero.unlocked != true -> "Hero locked or state unavailable"
+            !canRelockHero -> "This hero can't be relocked yet; see skip details"
+            else -> "Relock hero"
         }, hero.index in selection.heroes, !state.busy && canRelockHero) {
             onSelect(selection.copy(heroes = if (it) selection.heroes + hero.index else selection.heroes - hero.index))
         }
@@ -129,22 +129,22 @@ private val relockHelp = HelpTopic("重新锁定", "优先恢复本工具备份�
             val skill = SkillId(hero.index, id)
             val available = skill in inventory?.skills.orEmpty()
             CheckLine(when {
-                id == 0 -> "技能 #0 · 基础技能保留"
-                available -> "重新锁定技能 #$id"
-                else -> "技能 #$id · 未解锁或暂不可重新锁定"
+                id == 0 -> "Skill #0 · base skill kept"
+                available -> "Relock skill #$id"
+                else -> "Skill #$id · locked or not yet relockable"
             }, skill in selection.skillIds, !state.busy && available) {
                 onSelect(selection.copy(skillIds = if (it) selection.skillIds + skill else selection.skillIds - skill))
             }
         }
-        TextButton({ expanded = !expanded }) { Text(if (expanded) "收起皮肤" else "展开皮肤（${hero.skins.size} 项）") }
+        TextButton({ expanded = !expanded }) { Text(if (expanded) "Collapse skins" else "Expand skins (${hero.skins.size})") }
         if (expanded) hero.skins.toSortedMap().forEach { (id, value) ->
             val skin = SkinId(hero.index, id)
             val available = skin in inventory?.skins.orEmpty()
             CheckLine(when {
-                id == 0 -> "皮肤 #0 · 基础皮肤保留"
-                value != 1 -> "皮肤 #$id · 未解锁"
-                available -> "重新锁定皮肤 #$id"
-                else -> "皮肤 #$id · 锁值未知或镜像不可用，跳过"
+                id == 0 -> "Skin #0 · base skin kept"
+                value != 1 -> "Skin #$id · locked"
+                available -> "Relock skin #$id"
+                else -> "Skin #$id · unknown lock value or mirror unavailable; skipped"
             }, skin in selection.skins, !state.busy && available) {
                 onSelect(selection.copy(skins = if (it) selection.skins + skin else selection.skins - skin))
             }

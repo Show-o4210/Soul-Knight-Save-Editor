@@ -14,11 +14,11 @@ object PetEngine {
     }
     private fun prefKey(account: String, index: Int) = (if (account.isEmpty()) "" else "${account}_") + "p${index}_unlock"
     private fun read(node: Element): Boolean {
-        require(node.tagName == "string") { "宠物解锁键格式未知，暂不写入" }
+        require(node.tagName == "string") { "Pet unlock key format is unknown; nothing will be written" }
         return when (node.textContent.trim().lowercase()) {
             "true" -> true
             "false" -> false
-            else -> error("宠物解锁状态未知，暂不写入")
+            else -> error("Pet unlock status is unknown; nothing will be written")
         }
     }
     private fun gameRoot(bytes: ByteArray?): JsonObject? = bytes?.let {
@@ -27,10 +27,10 @@ object PetEngine {
     private fun gamePets(root: JsonObject?): JsonObject? {
         val value = root?.get("petUnlock") ?: return null
         require(value is JsonObject && value.keys.toList() in knownOrders) {
-            "petUnlock 与已核对的 8.6.0 / 8.7.0 映射不符，宠物暂不可修改"
+            "petUnlock does not match the verified 8.6.0 / 8.7.0 mapping; pets cannot be modified"
         }
         require(value.values.all { it is JsonPrimitive && !it.isString && it.booleanOrNull != null }) {
-            "petUnlock 状态格式未知，暂不写入"
+            "petUnlock status format is unknown; nothing will be written"
         }
         return value
     }
@@ -38,13 +38,13 @@ object PetEngine {
         val nodes = UnlockEngine.prefs(prefsBytes)
         val mirror = gamePets(gameRoot(gameBytes))
         if (mirror != null) require(UnlockEngine.accounts(prefsBytes) == listOf(account)) {
-            "多个账号与 game.data 的宠物对应关系不明，暂不写入"
+            "The pet mapping between multiple accounts and game.data is unclear; nothing will be written"
         }
         val states = PetCatalog.entries.mapNotNull { pet ->
             val node = nodes[prefKey(account, pet.index)] ?: return@mapNotNull null
             val unlocked = read(node)
             if (mirror != null) require((mirror[pet.id] as? JsonPrimitive)?.booleanOrNull == unlocked) {
-                "${pet.label} 的 XML 与 game.data 状态不一致，暂不写入"
+                "The XML and game.data state for ${pet.label} disagree; nothing will be written"
             }
             PetState(pet, unlocked)
         }
@@ -53,8 +53,8 @@ object PetEngine {
     fun unlock(gameBytes: ByteArray?, prefsBytes: ByteArray, account: String, selected: Set<String>? = null,
         preserveReadingFlags: Boolean = false): UnlockPatch {
         val states = inspect(gameBytes, prefsBytes, account)
-        require(states.isNotEmpty()) { "没有找到映射表中的宠物 XML 键" }
-        require(selected == null || selected.all { id -> states.any { it.definition.id == id } }) { "不能创建未知或缺失的宠物键" }
+        require(states.isNotEmpty()) { "The pet XML keys in the mapping table were not found" }
+        require(selected == null || selected.all { id -> states.any { it.definition.id == id } }) { "Cannot create an unknown or missing pet key" }
         val targets = states.filter { selected == null || it.definition.id in selected }
         val nodes = UnlockEngine.prefs(prefsBytes)
         var text = UnlockEngine.utf8(prefsBytes)
@@ -65,14 +65,14 @@ object PetEngine {
             val pet = state.definition
             text = UnlockEngine.replaceXml(text, nodes.getValue(prefKey(account, pet.index)), "true")
             pets?.set(pet.id, JsonPrimitive(true))
-            changes += "宠物 ${pet.label} [${pet.id}]：解锁"
+            changes += "Pet ${pet.label} [${pet.id}]: unlock"
         }
         val changedPrefs = text.toByteArray(Charsets.UTF_8)
         val (prefs, flags) = if (preserveReadingFlags) changedPrefs to emptyList() else UnlockEngine.localReadingFlags(changedPrefs, account)
         changes += flags
         val updated = if (pets != null) JsonObject(root!! + ("petUnlock" to JsonObject(pets))) else root
         val game = if (updated == null || updated == root) gameBytes else UnlockEngine.xor(updated.toString().toByteArray(Charsets.UTF_8))
-        require(inspect(game, prefs, account).filter { state -> targets.any { it.definition.id == state.definition.id } }.all { it.unlocked }) { "宠物复验失败，未作写回" }
+        require(inspect(game, prefs, account).filter { state -> targets.any { it.definition.id == state.definition.id } }.all { it.unlocked }) { "Pet re-verification failed; nothing was written back" }
         return UnlockPatch(game, prefs, changes)
     }
 }

@@ -16,28 +16,28 @@ object EditEngine {
         return if (named.isNotEmpty()) named else (prefs + items + statistics + skins).distinct()
     }
     fun item(snapshot: SaveSnapshot, account: String): SaveFile? {
-        require(account in accounts(snapshot)) { "账号不在扫描结果中" }
-        return preferred(snapshot, account, snapshot.items.filter { itemAccount(it.path) == account }, "物品", ItemCodec::decode)
+        require(account in accounts(snapshot)) { "The account is not in the scan results" }
+        return preferred(snapshot, account, snapshot.items.filter { itemAccount(it.path) == account }, "Items", ItemCodec::decode)
     }
     fun statistic(snapshot: SaveSnapshot, account: String): SaveFile? {
-        require(account in accounts(snapshot)) { "账号不在扫描结果中" }
-        return preferred(snapshot, account, snapshot.statistics.filter { statisticAccount(it.path) == account }, "统计", StatisticCodec::decode)
+        require(account in accounts(snapshot)) { "The account is not in the scan results" }
+        return preferred(snapshot, account, snapshot.statistics.filter { statisticAccount(it.path) == account }, "Statistics", StatisticCodec::decode)
     }
     fun weaponInfo(snapshot: SaveSnapshot, account: String): WeaponInfo {
-        val file = requireNotNull(statistic(snapshot, account)) { "没有与所选账号对应的统计存档" }
-        val item = requireNotNull(item(snapshot, account)) { "需要同账号的物品分片核对武器目录版本" }
+        val file = requireNotNull(statistic(snapshot, account)) { "No statistics save corresponds to the selected account" }
+        val item = requireNotNull(item(snapshot, account)) { "The item shard for the same account is needed to verify the weapon catalog version" }
         return WeaponEngine.info(WeaponEngine.inspect(file.bytes, item.bytes))
     }
     fun weaponStates(snapshot: SaveSnapshot, account: String): List<WeaponState> = WeaponEngine.states(WeaponEngine.inspect(
         requireNotNull(statistic(snapshot, account)).bytes, requireNotNull(item(snapshot, account)).bytes))
     fun weaponSkinFile(snapshot: SaveSnapshot, account: String): SaveFile? {
-        require(account in accounts(snapshot)) { "账号不在扫描结果中" }
-        return preferred(snapshot, account, snapshot.weaponSkins.filter { weaponSkinAccount(it.path) == account }, "武器皮肤", ItemCodec::decode)
+        require(account in accounts(snapshot)) { "The account is not in the scan results" }
+        return preferred(snapshot, account, snapshot.weaponSkins.filter { weaponSkinAccount(it.path) == account }, "Weapon skins", ItemCodec::decode)
     }
     /** One physical shard may have a legacy and a modern encoding. Other locations stay ambiguous. */
     private fun variants(files: List<SaveFile>, label: String): List<SaveFile> {
         require(files.size <= 2 && files.map { it.path.removeSuffix(".new") }.distinct().size <= 1 &&
-            files.map { it.path }.distinct().size == files.size) { "同一账号存在多份${label}存档，暂不自动选择" }
+            files.map { it.path }.distinct().size == files.size) { "Multiple ${label} saves exist for the same account; no automatic selection" }
         return files.sortedBy { it.path.endsWith(".new") }
     }
     private fun preferred(snapshot: SaveSnapshot, account: String, files: List<SaveFile>, label: String,
@@ -51,7 +51,7 @@ object EditEngine {
             ReadingFlagScope.Mode.MODERN -> choices.last()
             ReadingFlagScope.Mode.UNKNOWN -> {
                 require(decode(choices.first().bytes) == decode(choices.last().bytes)) {
-                    "新旧${label}分片内容不同，且无法确认当前账号的格式读取模式；已停止自动选择"
+                    "The old and new ${label} shards differ, and the current account's format reading mode cannot be determined; automatic selection stopped"
                 }
                 choices.last()
             }
@@ -62,13 +62,13 @@ object EditEngine {
             snapshot.statistics.any { statisticAccount(it.path) == account && it.path.endsWith(".data.new") } ||
             snapshot.weaponSkins.any { weaponSkinAccount(it.path) == account && it.path.endsWith(".data.new") }
     fun weaponSkinInventory(snapshot: SaveSnapshot, account: String): WeaponSkinInventory = WeaponSkinEngine.inspect(
-        requireNotNull(weaponSkinFile(snapshot, account)) { "没有与此账号对应的武器皮肤分片" }.bytes,
-        requireNotNull(item(snapshot, account)) { "需要同账号的物品分片核对武器皮肤目录版本" }.bytes)
+        requireNotNull(weaponSkinFile(snapshot, account)) { "No weapon skin shard corresponds to this account" }.bytes,
+        requireNotNull(item(snapshot, account)) { "The item shard for the same account is needed to verify the weapon skin catalog version" }.bytes)
     fun weaponEvolutionInventory(snapshot: SaveSnapshot, account: String): WeaponEvolutionInventory = WeaponEvolutionEngine.inspect(
-        requireNotNull(weaponSkinFile(snapshot, account)) { "没有与此账号对应的武器进化分片" }.bytes,
-        requireNotNull(item(snapshot, account)) { "需要同账号的物品分片核对武器进化目录版本" }.bytes)
+        requireNotNull(weaponSkinFile(snapshot, account)) { "No weapon evolution shard corresponds to this account" }.bytes,
+        requireNotNull(item(snapshot, account)) { "The item shard for the same account is needed to verify the weapon evolution catalog version" }.bytes)
     fun mythicInventory(snapshot: SaveSnapshot, account: String): MythicInventory = MythicEngine.inspect(
-        requireNotNull(item(snapshot, account)) { "没有与此账号对应的物品存档" }.bytes)
+        requireNotNull(item(snapshot, account)) { "No item save corresponds to this account" }.bytes)
     fun hasCharacters(selection: UnlockSelection) = selection.heroes.isNotEmpty() || selection.skins.isNotEmpty() || selection.hasProgress || selection.pets || selection.petIds.isNotEmpty()
 
     fun preview(snapshot: SaveSnapshot, account: String, characters: UnlockSelection, items: ItemSelection, weapons: Boolean = false,
@@ -80,34 +80,34 @@ object EditEngine {
         evolution: WeaponEvolutionSelection = WeaponEvolutionSelection(), mythic: MythicSelection = MythicSelection(),
         relockScope: RelockScope? = null, relockOriginals: List<RelockOriginal> = emptyList(),
         dataMode: SaveDataMode? = null): SavePlan {
-        require(account in accounts(snapshot)) { "账号不在扫描结果中" }
+        require(account in accounts(snapshot)) { "The account is not in the scan results" }
         val selectedSnapshot = dataMode?.select(snapshot) ?: snapshot
         if (dataMode != null) {
             fun needItem() = require(selectedSnapshot.items.any { itemAccount(it.path) == account }) {
-                "未发现 ${dataMode.extension} 物品存档，请切换格式或重新读取"
+                "No ${dataMode.extension} item save found. Switch formats or load again"
             }
             if (items.hasChanges || mythic.hasChanges || weapons.hasChanges || weaponSkins.hasChanges || evolution.hasChanges) needItem()
             if (weapons.hasChanges) require(selectedSnapshot.statistics.any { statisticAccount(it.path) == account }) {
-                "未发现 ${dataMode.extension} 统计存档，请切换格式或重新读取"
+                "No ${dataMode.extension} statistics save found. Switch formats or load again"
             }
             if (weaponSkins.hasChanges || evolution.hasChanges) require(selectedSnapshot.weaponSkins.any { weaponSkinAccount(it.path) == account }) {
-                "未发现 ${dataMode.extension} 武器进化存档，请切换格式或重新读取"
+                "No ${dataMode.extension} weapon evolution save found. Switch formats or load again"
             }
         }
         if (characters.relock) require(!characters.levels && characters.levelHeroes.isEmpty() && !characters.pets && characters.petIds.isEmpty()) {
-            "重新锁定仅处理角色、皮肤和技能；等级与宠物不参与此操作"
+            "Re-locking handles only heroes, skins, and skills; levels and pets are not included in this operation"
         }
-        require(hasCharacters(characters) || items.hasChanges || weapons.hasChanges || weaponSkins.hasChanges || evolution.hasChanges || mythic.hasChanges) { "请先选择要修改的内容" }
+        require(hasCharacters(characters) || items.hasChanges || weapons.hasChanges || weaponSkins.hasChanges || evolution.hasChanges || mythic.hasChanges) { "Select what you want to change first" }
         val outputs = linkedMapOf<String, ByteArray>()
         val changes = mutableListOf<String>()
         val sections = linkedMapOf<String, List<String>>()
         val preserveReadingFlags = dataMode?.preserveReadingFlags ?: hasModernSource(selectedSnapshot, account)
         if (hasCharacters(characters)) {
-            val prefs = requireNotNull(selectedSnapshot.prefs) { "没有可识别的角色 XML" }
+            val prefs = requireNotNull(selectedSnapshot.prefs) { "No recognizable hero XML" }
             if (characters.heroes.isNotEmpty() || characters.skins.isNotEmpty() || characters.hasProgress) {
                 val patch = if (characters.relock) {
-                    val scope = requireNotNull(relockScope) { "请重新读取存档以核对重新锁定来源" }
-                    require(scope.packageName == selectedSnapshot.packageName && scope.user == selectedSnapshot.user) { "重新锁定来源与当前游戏不一致" }
+                    val scope = requireNotNull(relockScope) { "Load the save again to verify the re-lock source" }
+                    require(scope.packageName == selectedSnapshot.packageName && scope.user == selectedSnapshot.user) { "The re-lock source does not match the current game" }
                     RelockEngine.patch(selectedSnapshot.game?.bytes, prefs.bytes, account, scope, relockOriginals, characters,
                         preserveReadingFlags = preserveReadingFlags)
                 } else UnlockEngine.unlock(selectedSnapshot.game?.bytes, prefs.bytes, account, characters,
@@ -124,23 +124,23 @@ object EditEngine {
                 changes += patch.changes
             }
         }
-        sections["角色"] = changes.toList()
+        sections["Heroes"] = changes.toList()
         val itemStart = changes.size
         if (items.hasChanges) {
-            val file = requireNotNull(item(selectedSnapshot, account)) { "没有与所选账号对应的物品存档" }
+            val file = requireNotNull(item(selectedSnapshot, account)) { "No item save corresponds to the selected account" }
             val patch = ItemEngine.edit(file.bytes, items)
             outputs[file.path] = patch.bytes
             changes += patch.changes
         }
-        sections["物品"] = changes.drop(itemStart)
+        sections["Items"] = changes.drop(itemStart)
         val mythicStart = changes.size
         if (mythic.hasChanges) {
-            val file = requireNotNull(item(selectedSnapshot, account)) { "没有与所选账号对应的物品存档" }
+            val file = requireNotNull(item(selectedSnapshot, account)) { "No item save corresponds to the selected account" }
             val patch = MythicEngine.edit(outputs[file.path] ?: file.bytes, mythic)
             outputs[file.path] = patch.bytes
             changes += patch.changes
         }
-        sections["神话武器"] = changes.drop(mythicStart)
+        sections["Mythic weapons"] = changes.drop(mythicStart)
         if (items.hasChanges || mythic.hasChanges) {
             val file = requireNotNull(item(selectedSnapshot, account))
             val itemRoot = ItemCodec.decode(outputs[file.path] ?: file.bytes)
@@ -166,9 +166,9 @@ object EditEngine {
                 val updated = patchCompanion(companion.bytes)
                 if (!updated.contentEquals(companion.bytes)) {
                     outputs[companion.path] = updated
-                    val sync = "同步同账号物品分片：${companion.path.substringAfterLast('/')}"
+                    val sync = "Sync item shard for the same account: ${companion.path.substringAfterLast('/')}"
                     changes += sync
-                    val section = if (mythic.hasChanges) "神话武器" else "物品"
+                    val section = if (mythic.hasChanges) "Mythic weapons" else "Items"
                     sections[section] = sections[section].orEmpty() + sync
                 }
             }
@@ -178,15 +178,15 @@ object EditEngine {
                 if ("itemData" in root) {
                     val originals = snapshot.items.filter { itemAccount(it.path) == account }.map { ItemCodec.decode(it.bytes) }
                     require(accounts(snapshot).size == 1 && root["itemData"] in originals) {
-                        "game.data 的物品镜像与当前账号不一致，暂不写入"
+                        "The item mirror in game.data does not match the current account; nothing will be written"
                     }
                     val mirrorRoot = ItemCodec.decode(patchCompanion(ItemCodec.encode(root.getValue("itemData").jsonObject)))
                     if (root["itemData"] != mirrorRoot) {
                         val updated = JsonObject(root + ("itemData" to mirrorRoot))
                         outputs[game.path] = UnlockEngine.xor(updated.toString().toByteArray(Charsets.UTF_8))
-                        val mirror = "同步已有的 game.data 物品镜像"
+                        val mirror = "Sync the existing game.data item mirror"
                         changes += mirror
-                        val section = if (mythic.hasChanges) "神话武器" else "物品"
+                        val section = if (mythic.hasChanges) "Mythic weapons" else "Items"
                         sections[section] = sections[section].orEmpty() + mirror
                     }
                 }
@@ -194,8 +194,8 @@ object EditEngine {
         }
         val weaponStart = changes.size
         if (weapons.hasChanges) {
-            val file = requireNotNull(statistic(selectedSnapshot, account)) { "没有与所选账号对应的统计存档" }
-            val item = requireNotNull(item(selectedSnapshot, account)) { "需要同账号的物品分片核对武器目录版本" }
+            val file = requireNotNull(statistic(selectedSnapshot, account)) { "No statistics save corresponds to the selected account" }
+            val item = requireNotNull(item(selectedSnapshot, account)) { "The item shard for the same account is needed to verify the weapon catalog version" }
             val patch = WeaponEngine.edit(file.bytes, item.bytes, weapons)
             outputs[file.path] = patch.bytes
             changes += patch.changes
@@ -215,22 +215,22 @@ object EditEngine {
                 targets.forEach { id ->
                     val old = counts[id]
                     require(old == null || old is JsonPrimitive && !old.isString && old.intOrNull?.let { it >= 0 } == true) {
-                        "$id 的伴随统计记录格式未知，暂不写入"
+                        "The companion statistics record for $id has an unknown format; nothing will be written"
                     }
                     counts[id] = resultingCounters.getValue(id)
                 }
                 val updated = StatisticCodec.encode(JsonObject(root + ("object2ObtainTime" to JsonObject(counts))), companion.bytes)
                 if (!updated.contentEquals(companion.bytes)) {
                     outputs[companion.path] = updated
-                    changes += "同步同账号统计分片：${companion.path.substringAfterLast('/')}"
+                    changes += "Sync statistics shard for the same account: ${companion.path.substringAfterLast('/')}"
                 }
             }
         }
-        sections["武器"] = changes.drop(weaponStart)
+        sections["Weapons"] = changes.drop(weaponStart)
         val skinStart = changes.size
         if (weaponSkins.hasChanges) {
-            val file = requireNotNull(weaponSkinFile(selectedSnapshot, account)) { "没有与此账号对应的武器皮肤分片" }
-            val item = requireNotNull(item(selectedSnapshot, account)) { "需要同账号的物品分片核对武器皮肤目录版本" }
+            val file = requireNotNull(weaponSkinFile(selectedSnapshot, account)) { "No weapon skin shard corresponds to this account" }
+            val item = requireNotNull(item(selectedSnapshot, account)) { "The item shard for the same account is needed to verify the weapon skin catalog version" }
             val patch = WeaponSkinEngine.edit(file.bytes, item.bytes, weaponSkins)
             outputs[file.path] = patch.bytes
             changes += patch.changes
@@ -244,30 +244,30 @@ object EditEngine {
                 // from the stale legacy shard. Carry its verified unlock dependency as well.
                 val updated = WeaponSkinEngine.edit(companion.bytes, item.bytes, companionSelection)
                 outputs[companion.path] = updated.bytes
-                if (!updated.bytes.contentEquals(companion.bytes)) changes += "同步同账号武器皮肤分片：${companion.path.substringAfterLast('/')}"
+                if (!updated.bytes.contentEquals(companion.bytes)) changes += "Sync weapon skin shard for the same account: ${companion.path.substringAfterLast('/')}"
             }
         }
-        sections["武器皮肤"] = changes.drop(skinStart)
+        sections["Weapon skins"] = changes.drop(skinStart)
         val evolutionStart = changes.size
         if (evolution.hasChanges) {
-            val file = requireNotNull(weaponSkinFile(selectedSnapshot, account)) { "没有与此账号对应的武器进化分片" }
-            val item = requireNotNull(item(selectedSnapshot, account)) { "需要同账号的物品分片核对武器进化目录版本" }
+            val file = requireNotNull(weaponSkinFile(selectedSnapshot, account)) { "No weapon evolution shard corresponds to this account" }
+            val item = requireNotNull(item(selectedSnapshot, account)) { "The item shard for the same account is needed to verify the weapon evolution catalog version" }
             val patch = WeaponEvolutionEngine.edit(outputs[file.path] ?: file.bytes, item.bytes, evolution)
             outputs[file.path] = patch.bytes
             changes += patch.changes
             selectedSnapshot.weaponSkins.filter { weaponSkinAccount(it.path) == account && it.path != file.path }.forEach { companion ->
                 val updated = WeaponEvolutionEngine.edit(outputs[companion.path] ?: companion.bytes, item.bytes, evolution)
                 outputs[companion.path] = updated.bytes
-                if (!updated.bytes.contentEquals(companion.bytes)) changes += "同步同账号武器进化分片：${companion.path.substringAfterLast('/')}"
+                if (!updated.bytes.contentEquals(companion.bytes)) changes += "Sync weapon evolution shard for the same account: ${companion.path.substringAfterLast('/')}"
             }
         }
-        sections["武器进化"] = changes.drop(evolutionStart)
+        sections["Weapon evolution"] = changes.drop(evolutionStart)
         if (!preserveReadingFlags && (hasCharacters(characters) || items.hasChanges || weapons.hasChanges || weaponSkins.hasChanges || evolution.hasChanges || mythic.hasChanges)) selectedSnapshot.prefs?.let { prefs ->
             val current = outputs[prefs.path] ?: prefs.bytes
             val (bytes, flags) = UnlockEngine.localReadingFlags(current, account)
             if (!bytes.contentEquals(current)) outputs[prefs.path] = bytes
             changes += flags
-            sections["读取来源"] = flags
+            sections["Read source"] = flags
         }
         return SavePlan(outputs.filter { (path, bytes) -> !selectedSnapshot.files.single { it.path == path }.bytes.contentEquals(bytes) }, changes, sections.filterValues { it.isNotEmpty() })
     }

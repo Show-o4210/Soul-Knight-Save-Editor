@@ -8,12 +8,12 @@ class NativeWriteGuard(private val bootCount: () -> Int, load: () -> Int,
         if (inheritedWriteBoot < 0) return
         val now = bootCount()
         if (now <= inheritedWriteBoot) throw AccessFailure(AccessFailureKind.WRITE_NOT_IDLE,
-            "此前原生 Root 写任务的结果尚未确认；请重启设备后，先恢复未完成事务", uncertainWrite = true)
+            "The result of the earlier native Root write has not been confirmed. Reboot the device, then recover the unfinished transaction first", uncertainWrite = true)
     }
     fun replace(block: () -> Unit) {
         checkInheritedWrite()
         val epoch = bootCount()
-        check(epoch >= 0) { "无法取得设备启动编号，已停止写入" }
+        check(epoch >= 0) { "Unable to obtain the device boot ID; writing stopped" }
         persist(epoch)
         var confirmed = false
         try { block(); confirmed = true }

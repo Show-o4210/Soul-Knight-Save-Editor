@@ -30,29 +30,29 @@ object RijndaelCodec {
     }
 
     fun decode(bytes: ByteArray): JsonObject {
-        require(bytes.size in 16..UnlockEngine.MAX_BYTES && bytes.size % 16 == 0) { "新格式分片大小或加密块长度无效" }
+        require(bytes.size in 16..UnlockEngine.MAX_BYTES && bytes.size % 16 == 0) { "Invalid new-format shard size or encrypted block length" }
         return try {
             val plain = crypt(Cipher.DECRYPT_MODE, bytes)
-            require(plain[0] == bom[0] && plain[1] == bom[1] && plain[2] == bom[2]) { "新格式分片缺少已知 UTF-8 BOM，未作修改" }
+            require(plain[0] == bom[0] && plain[1] == bom[1] && plain[2] == bom[2]) { "The new-format shard is missing the known UTF-8 BOM; no changes were made" }
             var end = plain.size
             while (end > 0 && plain[end - 1] == 0.toByte()) end--
-            require(plain.size - end <= 16 && end > bom.size) { "新格式分片零填充无效" }
+            require(plain.size - end <= 16 && end > bom.size) { "Invalid zero padding in the new-format shard" }
             Json.parseToJsonElement(UnlockEngine.utf8(plain.copyOfRange(bom.size, end))).jsonObject
         } catch (error: Exception) {
-            throw IllegalArgumentException("新格式分片无法按已知格式解码，未作修改", error)
+            throw IllegalArgumentException("The new-format shard could not be decoded with the known format; no changes were made", error)
         }
     }
 
     fun encode(root: JsonObject): ByteArray {
         val json = root.toString().toByteArray(Charsets.UTF_8)
-        require(json.size <= UnlockEngine.MAX_BYTES - bom.size) { "新格式分片数据过大" }
+        require(json.size <= UnlockEngine.MAX_BYTES - bom.size) { "New-format shard data is too large" }
         val size = ((json.size + bom.size + 15) / 16) * 16
-        require(size <= UnlockEngine.MAX_BYTES) { "新格式分片文件过大" }
+        require(size <= UnlockEngine.MAX_BYTES) { "New-format shard file is too large" }
         val plain = ByteArray(size)
         bom.copyInto(plain)
         json.copyInto(plain, bom.size)
         return crypt(Cipher.ENCRYPT_MODE, plain).also {
-            require(decode(it) == root) { "新格式分片编码复验失败" }
+            require(decode(it) == root) { "New-format shard encoding re-verification failed" }
         }
     }
 }

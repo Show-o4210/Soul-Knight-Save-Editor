@@ -16,24 +16,24 @@ object SaveInspector {
         val selectedSnapshot = dataMode?.select(snapshot) ?: snapshot
         fun needItems() {
             if (dataMode != null) require(selectedSnapshot.items.any { EditEngine.itemAccount(it.path) == account }) {
-                "未发现 ${dataMode.extension} 物品存档"
+                "No ${dataMode.extension} item save found"
             }
         }
         fun needStatistics() {
             if (dataMode != null) require(selectedSnapshot.statistics.any { EditEngine.statisticAccount(it.path) == account }) {
-                "未发现 ${dataMode.extension} 统计存档"
+                "No ${dataMode.extension} statistics save found"
             }
         }
         fun needEvolution() {
             if (dataMode != null) require(selectedSnapshot.weaponSkins.any { EditEngine.weaponSkinAccount(it.path) == account }) {
-                "未发现 ${dataMode.extension} 武器进化存档"
+                "No ${dataMode.extension} weapon evolution save found"
             }
         }
         val prefs = selectedSnapshot.prefs
-        val characters = runCatching { UnlockEngine.catalog(selectedSnapshot.game?.bytes, requireNotNull(prefs) { "未识别到角色 XML" }.bytes, account) }
-        val progression = runCatching { UnlockEngine.progression(selectedSnapshot.game?.bytes, requireNotNull(prefs) { "未识别到角色 XML" }.bytes, account) }
-        val pets = runCatching { PetEngine.inspect(selectedSnapshot.game?.bytes, requireNotNull(prefs) { "未识别到角色 XML" }.bytes, account) }
-        val items = runCatching { needItems(); ItemEngine.inspect(requireNotNull(EditEngine.item(selectedSnapshot, account)) { "没有与此账号对应的物品存档" }.bytes) }
+        val characters = runCatching { UnlockEngine.catalog(selectedSnapshot.game?.bytes, requireNotNull(prefs) { "No hero XML found" }.bytes, account) }
+        val progression = runCatching { UnlockEngine.progression(selectedSnapshot.game?.bytes, requireNotNull(prefs) { "No hero XML found" }.bytes, account) }
+        val pets = runCatching { PetEngine.inspect(selectedSnapshot.game?.bytes, requireNotNull(prefs) { "No hero XML found" }.bytes, account) }
+        val items = runCatching { needItems(); ItemEngine.inspect(requireNotNull(EditEngine.item(selectedSnapshot, account)) { "No item save corresponds to this account" }.bytes) }
         val weapons = runCatching { needStatistics(); needItems(); EditEngine.weaponStates(selectedSnapshot, account) }
         val weaponSkins = runCatching { needEvolution(); needItems(); EditEngine.weaponSkinInventory(selectedSnapshot, account) }
         val evolution = runCatching { needEvolution(); needItems(); EditEngine.weaponEvolutionInventory(selectedSnapshot, account) }
