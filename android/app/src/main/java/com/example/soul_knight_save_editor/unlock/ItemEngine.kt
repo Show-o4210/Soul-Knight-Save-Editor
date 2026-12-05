@@ -22,10 +22,10 @@ data class ItemChoices(val actions: ItemSelection = ItemSelection(), val amountT
         amountText.filterValues { it.isNotBlank() }.keys.intersect(incrementText.filterValues { it.isNotBlank() }.keys).isEmpty()
     val hasChanges get() = actions.hasChanges || amountText.values.any { it.isNotBlank() } || incrementText.values.any { parseAmount(it)?.let { n -> n > 0 } ?: it.isNotBlank() }
     fun selection(): ItemSelection {
-        require(valid) { "数量请输入 0 至 2147483647 的整数，留空表示不修改" }
+        require(valid) { "Enter an integer from 0 to 2147483647 for the quantity, or leave it blank to keep it unchanged" }
         val amounts = actions.amounts + amountText.filterValues { it.isNotBlank() }.mapValues { parseAmount(it.value)!! }
         val increments = actions.increments + incrementText.filterValues { it.isNotBlank() }.mapValues { parseAmount(it.value)!! }.filterValues { it > 0 }
-        require(amounts.keys.intersect(increments.keys).isEmpty()) { "同一物品不能同时设置目标数量与增量" }
+        require(amounts.keys.intersect(increments.keys).isEmpty()) { "The same item cannot have both a target quantity and an increment" }
         return actions.copy(amounts = amounts, increments = increments)
     }
     companion object {
@@ -40,11 +40,11 @@ object ItemDrafts {
 
     /** Compute all targets first; callers publish the new draft only when every target passes. */
     fun step(root: JsonObject, choices: ItemChoices, group: String, undo: Boolean = false): ItemChoices {
-        val entries = requireNotNull(groupsFor(root)[group]) { "没有可修改的物品，或数量分类未知" }
+        val entries = requireNotNull(groupsFor(root)[group]) { "No items can be changed, or the quantity category is unknown" }
         val deltas = choices.actions.increments.toMutableMap()
         entries.forEach { entry ->
             val delta = (deltas[entry.key] ?: 0).toLong() + if (undo) -1000 else 1000
-            require(delta in 0..Int.MAX_VALUE.toLong() && ItemEngine.quantity(root, entry.key).toLong() + delta <= Int.MAX_VALUE) { "${entry.label} 的数量或待增加量超出范围；本次整组未加入" }
+            require(delta in 0..Int.MAX_VALUE.toLong() && ItemEngine.quantity(root, entry.key).toLong() + delta <= Int.MAX_VALUE) { "The quantity or pending increase for ${entry.label} is out of range; the whole group was not added" }
             if (delta == 0L) deltas.remove(entry.key) else deltas[entry.key] = delta.toInt()
         }
         return choices.copy(actions = choices.actions.copy(increments = deltas))
@@ -63,22 +63,22 @@ object ItemCodec {
         init(mode, key, ItemCodec.iv); doFinal(bytes)
     }
     private fun decoded(bytes: ByteArray): Pair<JsonObject, ShardEncoding> {
-        require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "物品文件大小超出支持范围" }
+        require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "The item file size is outside the supported range" }
         return try {
             if (hasLegacyBase64Envelope(bytes)) {
                 val text = UnlockEngine.utf8(bytes).filterNot { it in "\r\n\t " }
                 Json.parseToJsonElement(UnlockEngine.utf8(crypt(Cipher.DECRYPT_MODE, Base64.decode(text)))).jsonObject to ShardEncoding.DES_BASE64
             } else RijndaelCodec.decode(bytes) to ShardEncoding.RIJNDAEL_JSON
-        } catch (error: Exception) { throw IllegalArgumentException("物品存档无法按已知格式解码，未作修改", error) }
+        } catch (error: Exception) { throw IllegalArgumentException("The item save could not be decoded with the known format; no changes were made", error) }
     }
     fun decode(bytes: ByteArray): JsonObject = decoded(bytes).first
     fun format(bytes: ByteArray): ShardEncoding = decoded(bytes).second
     fun encode(root: JsonObject): ByteArray {
         val plain = root.toString().toByteArray(Charsets.UTF_8)
-        require(plain.size <= UnlockEngine.MAX_BYTES) { "物品数据过大" }
+        require(plain.size <= UnlockEngine.MAX_BYTES) { "Item data is too large" }
         return Base64.encodeToByteArray(crypt(Cipher.ENCRYPT_MODE, plain)).also {
-            require(it.size <= UnlockEngine.MAX_BYTES) { "物品文件过大" }
-            require(decode(it) == root) { "物品编码复验失败" }
+            require(it.size <= UnlockEngine.MAX_BYTES) { "Item file is too large" }
+            require(decode(it) == root) { "Item encoding re-verification failed" }
         }
     }
     /** Preserve the source format and return its exact bytes when no JSON value changed. */
@@ -103,35 +103,35 @@ object ItemEngine {
     fun inspect(bytes: ByteArray): JsonObject = ItemCodec.decode(bytes).also { root ->
         val version = version(root)
         require(version in ItemCatalog.SUPPORTED_VERSIONS || ItemCatalog.isFutureVersion(version)) {
-            "当前物品目录适配 ${ItemCatalog.SUPPORTED_VERSION_NAMES}；此存档版本未核对，物品功能暂不可用"
+            "The current item catalog supports ${ItemCatalog.SUPPORTED_VERSION_NAMES}; this save version has not been verified, so item features are unavailable"
         }
     }
     fun quantity(root: JsonObject, key: ItemKey): Int {
         val field = root[key.field] ?: return 0
-        require(field is JsonObject) { "${key.field} 结构未知，暂不修改" }
+        require(field is JsonObject) { "${key.field} structure is unknown; no changes will be made" }
         val value = field[key.id] ?: return 0
-        return requireNotNull(value.nonNegativeInt()) { "${key.id} 不是非负整数，暂不修改" }
+        return requireNotNull(value.nonNegativeInt()) { "${key.id} is not a non-negative integer; no changes will be made" }
     }
     fun edit(bytes: ByteArray, selection: ItemSelection): ItemPatch {
-        require(selection.hasChanges) { "请先选择物品操作" }
-        require(selection.increments.keys.intersect(selection.amounts.keys).isEmpty()) { "同一物品不能同时设置目标数量与增量" }
-        selection.selected.forEach { key -> require(ItemCatalog.byKey[key]?.kind in setOf(ItemKind.TAPE, ItemKind.BLUEPRINT, ItemKind.FACILITY, ItemKind.JEWELRY)) { "不支持该物品的解锁操作" } }
+        require(selection.hasChanges) { "Select an item operation first" }
+        require(selection.increments.keys.intersect(selection.amounts.keys).isEmpty()) { "The same item cannot have both a target quantity and an increment" }
+        selection.selected.forEach { key -> require(ItemCatalog.byKey[key]?.kind in setOf(ItemKind.TAPE, ItemKind.BLUEPRINT, ItemKind.FACILITY, ItemKind.JEWELRY)) { "Unlocking is not supported for this item" } }
         fun chosen(kind: ItemKind, all: Boolean) = ItemCatalog.ofKind(kind).filter { all || it.key in selection.selected }
         val original = inspect(bytes)
         if (isFuture(original)) {
             require(!(selection.tapes || selection.blueprints || selection.facilities || selection.jewelry) && selection.selected.isEmpty()) {
-                "新版存档目前只支持修改已有的已知材料和兑换券"
+                "New saves currently support changing only existing known materials and vouchers"
             }
             val allowed = existingEntries(original).map { it.key }.toSet()
             require((selection.increments.keys + selection.amounts.keys).all { it in allowed }) {
-                "新版存档中的所选物品缺少已知有效的数量记录，暂不修改"
+                "The selected item in the new save has no known valid quantity record; no changes will be made"
             }
         }
         val result = original.toMutableMap()
         val changes = mutableListOf<String>()
         fun objectField(field: String): MutableMap<String, JsonElement> {
             val value = result[field] ?: return linkedMapOf()
-            require(value is JsonObject) { "$field 结构未知，暂不修改" }
+            require(value is JsonObject) { "$field structure is unknown; no changes will be made" }
             return value.toMutableMap()
         }
         fun setAmount(entry: ItemDefinition, amount: Int) {
@@ -140,7 +140,7 @@ object ItemEngine {
             if (old != amount || entry.key.id !in values) {
                 values[entry.key.id] = JsonPrimitive(amount)
                 result[entry.key.field] = JsonObject(values)
-                changes += "${entry.label} [${entry.key.id}]：$old → $amount"
+                changes += "${entry.label} [${entry.key.id}]: $old → $amount"
             }
         }
         chosen(ItemKind.TAPE, selection.tapes).forEach { entry ->
@@ -149,14 +149,14 @@ object ItemEngine {
         }
         selection.increments.forEach { (key, delta) ->
             val entry = ItemCatalog.byKey[key]
-            require(entry?.kind == ItemKind.QUANTITY && delta > 0) { "不支持该物品的增量操作" }
+            require(entry?.kind == ItemKind.QUANTITY && delta > 0) { "Incremental changes are not supported for this item" }
             val next = quantity(original, key).toLong() + delta
-            require(next <= Int.MAX_VALUE) { "${entry!!.label} 增量会超出整数范围，请减少次数" }
+            require(next <= Int.MAX_VALUE) { "${entry!!.label} increment would exceed the integer range; reduce the count" }
             setAmount(entry!!, next.toInt())
         }
         selection.amounts.forEach { (key, amount) ->
             val entry = ItemCatalog.byKey[key]
-            require(entry?.kind in setOf(ItemKind.AMOUNT, ItemKind.QUANTITY) && amount >= 0) { "不支持该物品的直接数量操作" }
+            require(entry?.kind in setOf(ItemKind.AMOUNT, ItemKind.QUANTITY) && amount >= 0) { "Direct quantity changes are not supported for this item" }
             setAmount(entry!!, amount)
         }
         if (chosen(ItemKind.BLUEPRINT, selection.blueprints).isNotEmpty()) {
@@ -164,24 +164,24 @@ object ItemEngine {
             chosen(ItemKind.BLUEPRINT, selection.blueprints).forEach { entry ->
                 val old = values[entry.key.id]
                 require(old == null || old is JsonPrimitive && old.isString && old.content in setOf("Got", "Researched")) {
-                    "${entry.key.id} 蓝图状态未知，暂不修改"
+                    "${entry.key.id}: blueprint status is unknown; no changes will be made"
                 }
                 if (old?.jsonPrimitive?.content != "Researched") {
                     values[entry.key.id] = JsonPrimitive("Researched")
-                    changes += "${entry.label} [${entry.key.id}]：已研究"
+                    changes += "${entry.label} [${entry.key.id}]: researched"
                 }
             }
             result["blueprints"] = JsonObject(values)
         }
         if (chosen(ItemKind.FACILITY, selection.facilities).isNotEmpty()) {
             val old = result["itemUnlock"] ?: JsonArray(emptyList())
-            require(old is JsonArray && old.all { it is JsonPrimitive && it.isString }) { "设施列表格式未知" }
+            require(old is JsonArray && old.all { it is JsonPrimitive && it.isString }) { "Facility list format is unknown" }
             val entries = old.toMutableList()
             chosen(ItemKind.FACILITY, selection.facilities).forEach { entry ->
                 val value = JsonPrimitive(entry.key.id)
                 if (value !in entries) {
                     entries += value
-                    changes += "${entry.label} [${entry.key.id}]：加入设施列表"
+                    changes += "${entry.label} [${entry.key.id}]: added to facility list"
                 }
             }
             result["itemUnlock"] = JsonArray(entries)
@@ -190,21 +190,21 @@ object ItemEngine {
             val values = objectField("jewelryData")
             chosen(ItemKind.JEWELRY, selection.jewelry).forEach { entry ->
                 val old = values[entry.key.id]
-                require(old == null || old is JsonObject) { "${entry.key.id} 饰品结构未知" }
+                require(old == null || old is JsonObject) { "${entry.key.id}: jewelry structure is unknown" }
                 val fields = (old as? JsonObject)?.toMutableMap() ?: linkedMapOf()
                 val item = fields["item"]
-                require(item == null || item == JsonPrimitive(entry.key.id)) { "饰品 ID 不一致" }
+                require(item == null || item == JsonPrimitive(entry.key.id)) { "Jewelry ID mismatch" }
                 fields["item"] = JsonPrimitive(entry.key.id)
                 fields["durability"] = JsonPrimitive(100)
                 for (rune in listOf("rune1", "rune2")) {
                     val value = fields[rune]
-                    require(value == null || value is JsonPrimitive && value.isString) { "饰品符文格式未知" }
+                    require(value == null || value is JsonPrimitive && value.isString) { "Jewelry rune format is unknown" }
                     if (value == null) fields[rune] = JsonPrimitive("None")
                 }
                 val updated = JsonObject(fields)
                 if (updated != old) {
                     values[entry.key.id] = updated
-                    changes += "${entry.label} [${entry.key.id}]：饰品充能 100"
+                    changes += "${entry.label} [${entry.key.id}]: jewelry charged to 100"
                 }
             }
             result["jewelryData"] = JsonObject(values)
@@ -212,7 +212,7 @@ object ItemEngine {
                 // Preserve all existing equipped relationships and blueprint records, including unknown formats.
                 if (field !in result) {
                     result[field] = JsonArray(emptyList())
-                    changes += "$field：缺失，初始化为空列表"
+                    changes += "$field: missing, initialized to an empty list"
                 }
             }
         }

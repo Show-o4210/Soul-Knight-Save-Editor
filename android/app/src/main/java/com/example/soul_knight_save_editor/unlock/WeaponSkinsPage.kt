@@ -25,37 +25,37 @@ import androidx.compose.ui.unit.dp
     Column(modifier) {
         LazyColumn(Modifier.weight(1f).testTag("weapon-skins-list"), verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 14.dp)) {
-            item { Panel(title = "武器皮肤", help = HelpTopics.weaponSkins) {
+            item { Panel(title = "Weapon skins", help = HelpTopics.weaponSkins) {
                 Text(state.weaponSkinMessage)
-                Text("解锁与当前皮肤分开设置；保留现有进化等级。", style = MaterialTheme.typography.bodySmall)
-                if (state.catalog == null) OutlinedButton(onSaves, enabled = !state.busy) { Text("前往存档") }
+                Text("Unlocking is set separately from the current skin; existing evolution levels are kept.", style = MaterialTheme.typography.bodySmall)
+                if (state.catalog == null) OutlinedButton(onSaves, enabled = !state.busy) { Text("Go to saves") }
                 if (inventory != null && inventory.unknownWeapons > 0)
-                    Text("另有 ${inventory.unknownWeapons} 把目录外武器，原样保留。", style = MaterialTheme.typography.bodySmall)
-                if (!state.personalUseAccepted) TextButton(onConsent) { Text("先确认个人使用约定") }
+                    Text("Plus ${inventory.unknownWeapons} weapons outside the catalog, kept as-is.", style = MaterialTheme.typography.bodySmall)
+                if (!state.personalUseAccepted) TextButton(onConsent) { Text("Confirm personal use first") }
             } }
             item { Status(state) }
             if (state.pending.isNotEmpty()) item { Panel {
-                Text("有未完成的写回，请先恢复")
-                Button(onBackups, enabled = !state.busy) { Text("前往备份与恢复") }
+                Text("An unfinished write-back exists. Restore it first")
+                Button(onBackups, enabled = !state.busy) { Text("Go to Backup & Restore") }
             } }
             if (state.catalog != null && mode == AssistantMode.QUICK) item {
-                Panel(title = "批量解锁", help = HelpTopics.weaponSkins) {
-                    CheckLine("解锁已确认的全部武器皮肤", choices.unlockAll, !state.busy && inventory != null,
+                Panel(title = "Batch unlock", help = HelpTopics.weaponSkins) {
+                    CheckLine("Unlock all confirmed weapon skins", choices.unlockAll, !state.busy && inventory != null,
                         { onSelect(WeaponSkinSelection(unlockAll = it)) })
-                    Text("保留每把武器当前使用的皮肤。需要换肤时，请到专家模式逐项选择。", style = MaterialTheme.typography.bodySmall)
+                    Text("Keeps the skin currently used by each weapon. To change skins, pick them one by one in Expert Mode.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (state.catalog != null && mode == AssistantMode.EXPERT && inventory != null) {
-                item { Panel(title = "查找与选择", help = HelpTopics.weaponSkins) {
-                    OutlinedTextField(query, { query = it }, label = { Text("武器、皮肤名称或 ID") }, singleLine = true,
+                item { Panel(title = "Search and select", help = HelpTopics.weaponSkins) {
+                    OutlinedTextField(query, { query = it }, label = { Text("Weapon or skin name or ID") }, singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("weapon-skin-search"))
-                    CheckLine("只看本次待修改", selectedOnly, !state.busy) { selectedOnly = it }
-                    Text("${visible.size} 把武器匹配 · ${choices.unlock.size} 个皮肤待解锁 · ${choices.current.size} 把待换肤")
+                    CheckLine("Only show pending changes", selectedOnly, !state.busy) { selectedOnly = it }
+                    Text("${visible.size} matching weapons · ${choices.unlock.size} skins to unlock · ${choices.current.size} to reskin")
                     TextButton({ onSelect(choices.copy(unlock = choices.unlock + visible.filter { it.error == null }
                         .flatMap { weapon -> weapon.skins.filter { it.id !in weapon.unlocked }.map { it.id } })) }, enabled = !state.busy) {
-                        Text("解锁搜索结果的全部皮肤")
+                        Text("Unlock all skins in the search results")
                     }
-                    TextButton({ onSelect(WeaponSkinSelection()) }, enabled = !state.busy) { Text("清空皮肤页草稿") }
+                    TextButton({ onSelect(WeaponSkinSelection()) }, enabled = !state.busy) { Text("Clear skin page draft") }
                 } }
                 items(visible, key = { "weapon-skin-${it.weapon}" }) { weapon ->
                     WeaponSkinCard(weapon, choices, state.busy, onSelect)
@@ -69,41 +69,41 @@ import androidx.compose.ui.unit.dp
 @Composable private fun WeaponSkinCard(weapon: WeaponSkinState, choices: WeaponSkinSelection, busy: Boolean,
     onSelect: (WeaponSkinSelection) -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    fun label(index: Int?): String = if (index == 0) "原皮肤" else
-        weapon.skins.firstOrNull { it.index == index }?.let { "${it.label}（索引 ${it.index}）" } ?: "未核对的索引 $index（保留）"
-    Panel(title = weapon.label, help = HelpTopic(weapon.label, "${HelpTopics.weaponSkins.text}\n\n武器 ID：${weapon.weapon}")) {
+    fun label(index: Int?): String = if (index == 0) "Original skin" else
+        weapon.skins.firstOrNull { it.index == index }?.let { "${it.label} (index ${it.index})" } ?: "Unverified index $index (kept)"
+    Panel(title = weapon.label, help = HelpTopic(weapon.label, "${HelpTopics.weaponSkins.text}\n\nWeapon ID: ${weapon.weapon}")) {
         if (weapon.error != null) Text(weapon.error, color = MaterialTheme.colorScheme.error)
         else {
-            Text("当前：${label(weapon.current)}")
-            choices.current[weapon.weapon]?.let { Text("待使用：${label(it)}", color = MaterialTheme.colorScheme.primary) }
+            Text("Current: ${label(weapon.current)}")
+            choices.current[weapon.weapon]?.let { Text("Will use: ${label(it)}", color = MaterialTheme.colorScheme.primary) }
             weapon.skins.forEach { skin ->
                 val unlocked = skin.id in weapon.unlocked
-                CheckLine("${skin.label} · 品质 ${skin.rarity} · 索引 ${skin.index}${if (unlocked) " · 已解锁" else ""}",
+                CheckLine("${skin.label} · Rarity ${skin.rarity} · Index ${skin.index}${if (unlocked) " · Unlocked" else ""}",
                     unlocked || skin.id in choices.unlock, !busy && !unlocked) { checked ->
                     val current = if (!checked && choices.current[weapon.weapon] == skin.index) choices.current - weapon.weapon else choices.current
                     onSelect(choices.copy(unlock = if (checked) choices.unlock + skin.id else choices.unlock - skin.id, current = current))
                 }
             }
             Box {
-                OutlinedButton({ menu = true }, enabled = !busy) { Text("选择当前皮肤") }
+                OutlinedButton({ menu = true }, enabled = !busy) { Text("Choose current skin") }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("原皮肤（索引 0）") }, onClick = {
+                    DropdownMenuItem(text = { Text("Original skin (index 0)") }, onClick = {
                         menu = false; onSelect(choices.copy(current = choices.current + (weapon.weapon to 0)))
                     })
                     weapon.skins.forEach { skin ->
                         val available = skin.id in weapon.unlocked || skin.id in choices.unlock
-                        DropdownMenuItem(text = { Text("${skin.label} · 品质 ${skin.rarity}${if (available) "" else " · 先勾选解锁"}") }, enabled = available,
+                        DropdownMenuItem(text = { Text("${skin.label} · Rarity ${skin.rarity}${if (available) "" else " · Select to unlock first"}") }, enabled = available,
                             onClick = { menu = false; onSelect(choices.copy(current = choices.current + (weapon.weapon to skin.index))) })
                     }
                 }
             }
             val highest = WeaponSkinEngine.highestAvailable(weapon, choices)
             TextButton({ onSelect(choices.copy(current = choices.current + (weapon.weapon to highest!!))) }, enabled = !busy && highest != null) {
-                Text("使用可选的最高品质")
+                Text("Use the highest available rarity")
             }
             if (weapon.weapon in choices.current || weapon.skins.any { it.id in choices.unlock }) TextButton({
                 onSelect(choices.copy(unlock = choices.unlock - weapon.skins.map { it.id }.toSet(), current = choices.current - weapon.weapon))
-            }, enabled = !busy) { Text("撤销这把武器的皮肤草稿") }
+            }, enabled = !busy) { Text("Discard this weapon's skin draft") }
         }
     }
 }

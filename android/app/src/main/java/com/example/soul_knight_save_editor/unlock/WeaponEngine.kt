@@ -15,7 +15,7 @@ data class WeaponChoices(val incrementText: Map<String, String> = emptyMap(), va
     val valid get() = incrementText.values.all { it.isBlank() || ItemChoices.parseAmount(it) != null }
     val hasChanges get() = incrementText.values.any { ItemChoices.parseAmount(it)?.let { n -> n > 0 } ?: it.isNotBlank() }
     fun selection(): WeaponSelection {
-        require(valid) { "武器增量请输入非负整数，留空或 0 不修改" }
+        require(valid) { "Enter a non-negative integer for the weapon increment; leave it blank or 0 to keep it unchanged" }
         return WeaponSelection(increments = incrementText.filterValues { it.isNotBlank() }.mapValues { ItemChoices.parseAmount(it.value)!! }.filterValues { it > 0 })
     }
 }
@@ -29,22 +29,22 @@ object StatisticCodec {
         init(mode, key, StatisticCodec.iv); doFinal(bytes)
     }
     private fun decoded(bytes: ByteArray): Pair<JsonObject, ShardEncoding> {
-        require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "统计文件大小超出支持范围" }
+        require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "The statistics file size is outside the supported range" }
         return try {
             if (hasLegacyBase64Envelope(bytes)) {
                 val text = UnlockEngine.utf8(bytes).filterNot { it in "\r\n\t " }
                 Json.parseToJsonElement(UnlockEngine.utf8(crypt(Cipher.DECRYPT_MODE, Base64.decode(text)))).jsonObject to ShardEncoding.DES_BASE64
             } else RijndaelCodec.decode(bytes) to ShardEncoding.RIJNDAEL_JSON
-        } catch (error: Exception) { throw IllegalArgumentException("统计存档无法按已知格式解码，未作修改", error) }
+        } catch (error: Exception) { throw IllegalArgumentException("The statistics save could not be decoded with the known format; no changes were made", error) }
     }
     fun decode(bytes: ByteArray): JsonObject = decoded(bytes).first
     fun format(bytes: ByteArray): ShardEncoding = decoded(bytes).second
     fun encode(root: JsonObject): ByteArray {
         val plain = root.toString().toByteArray(Charsets.UTF_8)
-        require(plain.size <= UnlockEngine.MAX_BYTES) { "统计数据过大" }
+        require(plain.size <= UnlockEngine.MAX_BYTES) { "Statistics data is too large" }
         return Base64.encodeToByteArray(crypt(Cipher.ENCRYPT_MODE, plain)).also {
-            require(it.size <= UnlockEngine.MAX_BYTES) { "统计文件过大" }
-            require(decode(it) == root) { "统计编码复验失败" }
+            require(it.size <= UnlockEngine.MAX_BYTES) { "Statistics file is too large" }
+            require(decode(it) == root) { "Statistics encoding re-verification failed" }
         }
     }
     fun encode(root: JsonObject, originalBytes: ByteArray): ByteArray {
@@ -57,17 +57,17 @@ object StatisticCodec {
 /** Obtain counters only: no usage, blueprint, evolution or other eligibility changes. */
 object WeaponEngine {
     private fun counters(root: JsonObject): JsonObject = requireNotNull(root["object2ObtainTime"] as? JsonObject) {
-        "未识别到 object2ObtainTime 获取次数表，武器功能暂不可用"
+        "The object2ObtainTime obtain-count table was not found; weapon features are unavailable"
     }
     private fun count(values: JsonObject, id: String): Int {
         val value = values[id] ?: return 0
-        return requireNotNull(value.nonNegativeInt()) { "$id 获取次数不是非负整数，暂不修改" }
+        return requireNotNull(value.nonNegativeInt()) { "The obtain count for $id is not a non-negative integer; no changes will be made" }
     }
     fun inspect(bytes: ByteArray, itemBytes: ByteArray, restrictToExisting: Boolean = false): WeaponInventory {
         val version = ItemEngine.version(ItemCodec.decode(itemBytes))
         val future = ItemCatalog.isFutureVersion(version)
         require(version in ItemCatalog.SUPPORTED_VERSIONS || future) {
-            "当前武器目录适配 ${ItemCatalog.SUPPORTED_VERSION_NAMES}；同账号物品分片的版本未核对，武器功能暂不可用"
+            "The current weapon catalog supports ${ItemCatalog.SUPPORTED_VERSION_NAMES}; the item shard version for this account has not been verified, so weapon features are unavailable"
         }
         val root = StatisticCodec.decode(bytes)
         val values = counters(root)
@@ -88,24 +88,24 @@ object WeaponEngine {
     }
     fun addEight(bytes: ByteArray, itemBytes: ByteArray): WeaponPatch = edit(bytes, itemBytes, WeaponSelection(allPlusEight = true))
     fun edit(bytes: ByteArray, itemBytes: ByteArray, selection: WeaponSelection): WeaponPatch {
-        require(selection.increments.values.all { it >= 0 }) { "武器仅支持非负增量" }
-        require(!selection.allPlusEight || selection.increments.isEmpty()) { "不能混用全量与逐项武器增量" }
+        require(selection.increments.values.all { it >= 0 }) { "Weapons support non-negative increments only" }
+        require(!selection.allPlusEight || selection.increments.isEmpty()) { "Cannot mix bulk and per-item weapon increments" }
         val inventory = inspect(bytes, itemBytes)
         val original = inventory.root
         val originalCounters = counters(original)
         val values = originalCounters.toMutableMap()
         val allowed = inventory.ids
         require(selection.increments.keys.all { it in allowed }) {
-            if (inventory.existingOnly) "新版存档中的所选武器缺少已知有效的获取次数记录，暂不修改" else "不能新增未确认的武器 ID"
+            if (inventory.existingOnly) "The selected weapon in the new save has no known valid obtain-count record; no changes will be made" else "Cannot add an unconfirmed weapon ID"
         }
-        require(!selection.allPlusEight || allowed.isNotEmpty()) { "没有可修改的武器获取次数记录" }
+        require(!selection.allPlusEight || allowed.isNotEmpty()) { "No weapon obtain-count records can be changed" }
         val increments = if (selection.allPlusEight) allowed.associateWith { 8 } else selection.increments.filterValues { it > 0 }
         val changes = increments.toSortedMap().map { (id, delta) ->
             val old = count(originalCounters, id)
             val next = old.toLong() + delta
-            require(next <= Int.MAX_VALUE) { "$id 增量会超出整数范围" }
+            require(next <= Int.MAX_VALUE) { "Incrementing $id would exceed the integer range" }
             values[id] = JsonPrimitive(next.toInt())
-            "${WeaponCatalog.names[id] ?: id} [$id]：$old → $next" + if (id !in originalCounters) "（新增获取记录）" else ""
+            "${WeaponCatalog.names[id] ?: id} [$id]: $old → $next" + if (id !in originalCounters) "(new obtain record)" else ""
         }
         val root = JsonObject(original + ("object2ObtainTime" to JsonObject(values)))
         return WeaponPatch(if (root == original) bytes else StatisticCodec.encode(root, bytes), root, changes, increments.keys)

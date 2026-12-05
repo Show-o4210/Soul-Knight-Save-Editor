@@ -12,7 +12,7 @@ object BackupDestination {
     private val localAuthorities = setOf("com.android.externalstorage.documents", "com.android.providers.downloads.documents")
     fun validate(uri: Uri) {
         require(uri.scheme == "content" && uri.authority in localAuthorities && DocumentsContract.isTreeUri(uri)) {
-            "请选择系统文件管理器中的本地存储文件夹，不使用云盘目录"
+            "Choose a local storage folder in the system file manager, not a cloud drive folder"
         }
     }
     fun remember(context: Context, uri: Uri) {
@@ -20,17 +20,17 @@ object BackupDestination {
         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     }
     fun document(uri: Uri): Uri { validate(uri); return DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) }
-    fun label(uri: Uri): String = runCatching { DocumentsContract.getTreeDocumentId(uri).replace("primary:", "内部存储 / ") }.getOrDefault("已选择本地目录")
+    fun label(uri: Uri): String = runCatching { DocumentsContract.getTreeDocumentId(uri).replace("primary:", "Internal storage / ") }.getOrDefault("Selected local folder")
     fun write(context: Context, tree: Uri, source: File, name: String = source.name): Uri {
         validate(tree)
         BackupArchive.verify(source)
         val resolver = context.contentResolver
-        require(resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }) { "备份文件夹授权已失效，请重新选择；应用内副本仍保留" }
+        require(resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }) { "Access to the backup folder has expired. Choose it again; the in-app copy is still kept" }
         val created = DocumentsContract.createDocument(resolver, document(tree), "application/zip", name)
-            ?: error("无法创建备份文件，请重新选择可写文件夹")
+            ?: error("Unable to create a backup file. Choose a writable folder again")
         try {
             resolver.openOutputStream(created, "w")?.use { output -> source.inputStream().use { it.copyTo(output) } }
-                ?: error("无法写入备份目录")
+                ?: error("Unable to write to the backup folder")
             val digest = MessageDigest.getInstance("SHA-256")
             var count = 0L
             resolver.openInputStream(created)?.use { input ->
@@ -41,8 +41,8 @@ object BackupDestination {
                     count += n; require(count <= source.length())
                     digest.update(buffer, 0, n)
                 }
-            } ?: error("无法复读导出的备份")
-            require(count == source.length() && digest.digest().joinToString("") { "%02x".format(it) } == UnlockEngine.sha(source.readBytes())) { "导出复读校验失败，应用内副本仍保留" }
+            } ?: error("Unable to re-read the exported backup")
+            require(count == source.length() && digest.digest().joinToString("") { "%02x".format(it) } == UnlockEngine.sha(source.readBytes())) { "Export re-read verification failed; the in-app copy is still kept" }
             return created
         } catch (error: Exception) {
             // Only this newly-created output is removed, never a pre-existing user document.

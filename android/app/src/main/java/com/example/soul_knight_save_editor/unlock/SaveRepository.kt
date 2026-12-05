@@ -26,11 +26,11 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
     private fun persist(file: File, text: String) {
         val temp = File(file.parentFile, "${file.name}.pending")
         FileOutputStream(temp).use { it.write(text.toByteArray()); it.fd.sync() }
-        check(temp.renameTo(file)) { "无法保存事务状态，已停止写入" }
+        check(temp.renameTo(file)) { "Unable to save the transaction state; writing stopped" }
     }
     private fun writeBytes(file: File, bytes: ByteArray) {
         FileOutputStream(file).use { it.write(bytes); it.fd.sync() }
-        require(file.readBytes().contentEquals(bytes)) { "备份校验失败" }
+        require(file.readBytes().contentEquals(bytes)) { "Backup verification failed" }
     }
     private fun status(folder: File, state: String) {
         // Append-only states avoid platform-dependent replacement of an existing journal.
@@ -79,9 +79,9 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
     }
     @Synchronized fun delete(id: String) {
         val record = folder(id)
-        require(stateOf(record) in setOf("complete", "rolled_back", "restored")) { "不能清理未完成事务" }
+        require(stateOf(record) in setOf("complete", "rolled_back", "restored")) { "Cannot clean up an unfinished transaction" }
         require(record.canonicalFile.parentFile == directory.canonicalFile)
-        check(record.deleteRecursively()) { "无法删除旧备份" }
+        check(record.deleteRecursively()) { "Could not delete the old backup" }
     }
     @Synchronized fun originals(id: String): BackupPayload {
         val folder = folder(id)
@@ -93,7 +93,7 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
     @Synchronized fun relockPrefs(id: String, snapshot: SaveSnapshot): BackupPayload? {
         val target = snapshot.prefs ?: return null
         val record = folder(id)
-        require(stateOf(record) in setOf("complete", "rolled_back", "restored")) { "未完成事务不能作为重新锁定原值" }
+        require(stateOf(record) in setOf("complete", "rolled_back", "restored")) { "An unfinished transaction cannot supply original values for re-locking" }
         val metadata = manifest(record)
         if (metadata.getValue("package").jsonPrimitive.content != snapshot.packageName ||
             metadata.getValue("user").jsonPrimitive.int != snapshot.user) return null
@@ -101,7 +101,7 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
         val matches = metadata.getValue("entries").jsonArray.withIndex().filter {
             alias(it.value.jsonObject.getValue("path").jsonPrimitive.content) == alias(target.path)
         }
-        require(matches.size <= 1) { "备份中的角色 XML 不唯一" }
+        require(matches.size <= 1) { "The backup contains more than one matching hero XML" }
         val found = matches.singleOrNull() ?: return null
         val file = entryFile(record, found.index, found.value.jsonObject, "before")
         return BackupPayload(snapshot.packageName, snapshot.user, listOf(file), "pre-change").also(BackupArchive::validate)
@@ -120,21 +120,21 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
     }
 
     @Synchronized fun apply(snapshot: SaveSnapshot, plan: SavePlan): String {
-        require(pending().isEmpty()) { "有未完成的写回，请先恢复" }
-        require(snapshot.files.map { it.path }.distinct().size == snapshot.files.size) { "存档路径重复" }
+        require(pending().isEmpty()) { "An unfinished write-back exists. Restore it first" }
+        require(snapshot.files.map { it.path }.distinct().size == snapshot.files.size) { "Duplicate save path" }
         val originals = snapshot.files.associate { it.path to it.bytes }
-        require(plan.outputs.isNotEmpty() && plan.outputs.keys.all { it in originals }) { "修改目标不在扫描结果中" }
-        require(plan.outputs.values.all { it.size in 1..UnlockEngine.MAX_BYTES }) { "修改结果超过文件大小限制" }
+        require(plan.outputs.isNotEmpty() && plan.outputs.keys.all { it in originals }) { "The change target is not in the scan results" }
+        require(plan.outputs.values.all { it.size in 1..UnlockEngine.MAX_BYTES }) { "The modified result exceeds the file size limit" }
         return commit(snapshot, originals + plan.outputs)
     }
 
     private fun commit(snapshot: SaveSnapshot, proposed: Map<String, ByteArray>, restoring: Boolean = false): String {
         device.stop(snapshot.packageName, snapshot.user)
         // Recheck every captured file, including unchanged mirrors, while the game is closed.
-        snapshot.files.forEach { if (!same(it, device.read(it.path))) throw SaveSnapshotChanged("存档已在扫描后变化；请重新读取，不覆盖新进度") }
+        snapshot.files.forEach { if (!same(it, device.read(it.path))) throw SaveSnapshotChanged("The save changed after scanning. Load it again; the new progress will not be overwritten") }
         device.stop(snapshot.packageName, snapshot.user)
         val changed = snapshot.files.filter { !it.bytes.contentEquals(proposed.getValue(it.path)) }
-        require(changed.isNotEmpty()) { "所选内容没有需要写回的变化" }
+        require(changed.isNotEmpty()) { "The selected content has no changes to write back" }
         val id = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
         val folder = File(directory, id).apply { check(mkdir()) }
         // Preserve reading preferences even when this edit did not change them. A future restore
@@ -161,12 +161,12 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
             status(folder, "applying")
             changed.forEach { original ->
                 device.stop(snapshot.packageName, snapshot.user)
-                if (!same(original, device.read(original.path))) throw SaveSnapshotChanged("写回前检测到文件变化，停止操作")
+                if (!same(original, device.read(original.path))) throw SaveSnapshotChanged("A file change was detected before write-back; operation stopped")
                 device.stop(snapshot.packageName, snapshot.user)
                 device.replace(original, proposed.getValue(original.path))
                 device.stop(snapshot.packageName, snapshot.user)
                 val actual = device.read(original.path)
-                require(same(original.copy(bytes = proposed.getValue(original.path)), actual)) { "写回或权限复读不一致" }
+                require(same(original.copy(bytes = proposed.getValue(original.path)), actual)) { "Write-back or permission re-read mismatch" }
             }
             device.stop(snapshot.packageName, snapshot.user)
             status(folder, "complete")
@@ -174,20 +174,20 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
         } catch (error: Exception) {
             if (generateSequence<Throwable>(error) { it.cause }.any { it is AccessFailure && it.uncertainWrite }) {
                 status(folder, "recovery_required")
-                throw IllegalStateException("写回结果尚未确定，备份与事务已保留；请等待通道确认写任务结束后，手动恢复未完成事务（$id）", error)
+                throw IllegalStateException("The write-back result is not yet known; the backup and transaction have been kept. After the channel confirms the write task has ended, recover the unfinished transaction manually ($id)", error)
             }
             val recovery = runCatching { recover(id) }
             if (recovery.isFailure) {
                 status(folder, "recovery_required")
-                throw IllegalStateException("写回中断，备份已保留；请先恢复未完成事务（$id）", error)
+                throw IllegalStateException("Write-back was interrupted; the backup has been kept. Recover the unfinished transaction first ($id)", error)
             }
-            throw IllegalStateException("写回未完成，已恢复原文件；${error.message}", error)
+            throw IllegalStateException("Write-back did not complete; the original file was restored. ${error.message}", error)
         }
     }
 
     private fun entryFile(folder: File, index: Int, entry: JsonObject, side: String): SaveFile {
         val bytes = File(folder, "$index.$side").readBytes()
-        require(UnlockEngine.sha(bytes) == entry.getValue(side).jsonPrimitive.content) { "备份哈希不一致，拒绝恢复" }
+        require(UnlockEngine.sha(bytes) == entry.getValue(side).jsonPrimitive.content) { "Backup hash mismatch; restore refused" }
         return SaveFile(entry.getValue("path").jsonPrimitive.content, bytes, entry.getValue("owner").jsonPrimitive.content,
             entry.getValue("mode").jsonPrimitive.content, entry.getValue("context").jsonPrimitive.content)
     }
@@ -196,7 +196,7 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
         val folder = folder(id)
         val manifest = manifest(folder)
         if (stateOf(folder) !in setOf("complete", "rolled_back", "restored")) {
-            require(backendId(id) == device.backendId) { "未完成事务必须使用原存档访问方式恢复" }
+            require(backendId(id) == device.backendId) { "An unfinished transaction must be recovered using the original save access method" }
         }
         device.assertIdleForRecovery()
         device.stop(manifest.getValue("package").jsonPrimitive.content, manifest.getValue("user").jsonPrimitive.int)
@@ -208,7 +208,7 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
             val before = entryFile(folder, index, entry, "before")
             val after = entryFile(folder, index, entry, "after")
             val live = device.read(before.path)
-            require(same(live, before) || same(live, after)) { "检测到事务外的新变化，自动恢复已暂停；请保留备份" }
+            require(same(live, before) || same(live, after)) { "A new change outside the transaction was detected; automatic recovery is paused. Keep the backup" }
         }
         // A manual restore may use the selected backend. Persist it before any replacement so
         // an interrupted restore is pending and cannot continue through a different backend.
@@ -224,22 +224,22 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
             val before = entryFile(folder, index, entry, "before")
             val after = entryFile(folder, index, entry, "after")
             val live = device.read(before.path)
-            require(same(live, before) || same(live, after)) { "恢复前检测到事务外的新变化，已停止；请保留备份" }
+            require(same(live, before) || same(live, after)) { "A new change outside the transaction was detected before recovery; stopped. Keep the backup" }
             if (!same(live, before)) {
                 device.stop(manifest.getValue("package").jsonPrimitive.content, manifest.getValue("user").jsonPrimitive.int)
                 device.replace(before, before.bytes)
             }
             device.stop(manifest.getValue("package").jsonPrimitive.content, manifest.getValue("user").jsonPrimitive.int)
-            require(same(device.read(before.path), before)) { "恢复复读失败" }
+            require(same(device.read(before.path), before)) { "Restore re-read failed" }
         }
         status(folder, "rolled_back")
     }
 
     /** User-selected restore is a NEW transaction; crash recovery still performs an exact rollback. */
     @Synchronized fun restore(id: String, dataMode: SaveDataMode = SaveDataMode.LEGACY) {
-        require(pending().isEmpty()) { "请先恢复未完成事务" }
+        require(pending().isEmpty()) { "Please restore the unfinished transaction first" }
         val record = folder(id)
-        require(stateOf(record) in setOf("complete", "rolled_back", "restored")) { "请先恢复未完成事务" }
+        require(stateOf(record) in setOf("complete", "rolled_back", "restored")) { "Please restore the unfinished transaction first" }
         val payload = originals(id)
         val prefsPath = manifest(record)["prefsPath"]?.jsonPrimitive?.content
         restore(payload, prefsPath, dataMode)
@@ -247,7 +247,7 @@ class SaveRepository(private val directory: File, private val device: DeviceStor
 
     @Synchronized fun restore(payload: BackupPayload, fallbackPrefsPath: String? = null,
         dataMode: SaveDataMode = SaveDataMode.LEGACY) {
-        require(pending().isEmpty()) { "请先恢复未完成事务" }
+        require(pending().isEmpty()) { "Please restore the unfinished transaction first" }
         BackupArchive.validate(payload)
         val fallback = fallbackPrefsPath?.takeIf { path -> payload.files.none { it.path.contains("/shared_prefs/") } }
         if (fallback != null) {

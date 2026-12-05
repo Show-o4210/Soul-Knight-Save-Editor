@@ -17,7 +17,7 @@ object StreamProtocol {
 
     fun write(output: OutputStream, metadata: String, bytes: ByteArray, maximum: Int) {
         val header = metadata.toByteArray(Charsets.UTF_8)
-        require(header.size in 1..MAX_METADATA && bytes.size in 1..maximum) { "传输大小超出限制" }
+        require(header.size in 1..MAX_METADATA && bytes.size in 1..maximum) { "Transfer size exceeds the limit" }
         val data = DataOutputStream(output)
         data.writeInt(MAGIC)
         data.writeInt(header.size)
@@ -35,29 +35,29 @@ object StreamProtocol {
 
     fun read(input: InputStream, maximum: Int): Packet {
         val data = DataInputStream(input)
-        require(data.readInt() == MAGIC) { "传输协议不匹配" }
+        require(data.readInt() == MAGIC) { "Transfer protocol mismatch" }
         val metadataLength = data.readInt()
-        require(metadataLength in 1..MAX_METADATA) { "传输元数据超出限制" }
+        require(metadataLength in 1..MAX_METADATA) { "Transfer metadata exceeds the limit" }
         val header = ByteArray(metadataLength)
         data.readFully(header)
         val length = data.readLong()
-        require(length in 1..maximum.toLong()) { "传输大小超出限制" }
+        require(length in 1..maximum.toLong()) { "Transfer size exceeds the limit" }
         val hash = data.readUTF()
-        require(Regex("[a-f0-9]{64}").matches(hash)) { "传输校验值无效" }
+        require(Regex("[a-f0-9]{64}").matches(hash)) { "Invalid transfer checksum" }
         val bytes = ByteArray(length.toInt())
         data.readFully(bytes)
-        require(data.read() == -1) { "传输长度不一致" }
-        require(sha(bytes) == hash) { "传输 SHA-256 校验失败" }
+        require(data.read() == -1) { "Transfer length mismatch" }
+        require(sha(bytes) == hash) { "Transfer SHA-256 verification failed" }
         return Packet(header.toString(Charsets.UTF_8), bytes)
     }
 
     /** Replacement input is raw bytes; only complete, bounded and verified payloads reach a writer. */
     fun readRaw(input: InputStream, length: Long, hash: String, maximum: Int): ByteArray {
-        require(length in 1..maximum.toLong() && Regex("[a-f0-9]{64}").matches(hash)) { "写入传输参数无效" }
+        require(length in 1..maximum.toLong() && Regex("[a-f0-9]{64}").matches(hash)) { "Invalid write transfer parameter" }
         val bytes = ByteArray(length.toInt())
         DataInputStream(input).readFully(bytes)
-        require(input.read() == -1) { "写入传输长度不一致" }
-        require(sha(bytes) == hash) { "写入传输 SHA-256 校验失败" }
+        require(input.read() == -1) { "Write transfer length mismatch" }
+        require(sha(bytes) == hash) { "Write transfer SHA-256 verification failed" }
         return bytes
     }
 }

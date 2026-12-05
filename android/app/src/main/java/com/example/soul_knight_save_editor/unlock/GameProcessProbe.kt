@@ -10,24 +10,24 @@ internal object GameProcessProbe {
     private val row = Regex("^([0-9]+)\\s+([0-9]+)\\s+(.+)$")
 
     fun isRunning(output: String, packageName: String, user: Int): Boolean {
-        require(SaveLayout.packagePattern.matches(packageName) && user >= 0) { "包名或 Android 用户编号无效" }
-        require(output.length <= MAX_OUTPUT_CHARS) { "进程列表超过检查范围" }
+        require(SaveLayout.packagePattern.matches(packageName) && user >= 0) { "Invalid package name or Android user ID" }
+        require(output.length <= MAX_OUTPUT_CHARS) { "The process list exceeds the check range" }
         val lines = output.lineSequence().map(String::trim).filter(String::isNotEmpty).iterator()
-        require(lines.hasNext() && lines.next().split(columns) == listOf("UID", "PID", "ARGS")) { "进程列表格式无法识别" }
+        require(lines.hasNext() && lines.next().split(columns) == listOf("UID", "PID", "ARGS")) { "Process list format could not be identified" }
         val pids = HashSet<Int>()
         var hasInit = false
         var found = false
         while (lines.hasNext()) {
-            val match = row.matchEntire(lines.next()) ?: throw IllegalArgumentException("进程列表不完整")
-            val uid = match.groupValues[1].toIntOrNull() ?: throw IllegalArgumentException("进程 UID 无法识别")
-            val pid = match.groupValues[2].toIntOrNull() ?: throw IllegalArgumentException("进程 PID 无法识别")
-            require(pid > 0 && pids.add(pid)) { "进程列表重复或无效" }
+            val match = row.matchEntire(lines.next()) ?: throw IllegalArgumentException("The process list is incomplete")
+            val uid = match.groupValues[1].toIntOrNull() ?: throw IllegalArgumentException("Process UID could not be identified")
+            val pid = match.groupValues[2].toIntOrNull() ?: throw IllegalArgumentException("Process PID could not be identified")
+            require(pid > 0 && pids.add(pid)) { "The process list has duplicates or invalid entries" }
             // An all-process snapshot must include init; a restricted/self-only result is unsafe.
             if (pid == 1 && uid == 0) hasInit = true
             val name = match.groupValues[3].substringBefore(' ').substringBefore('\t')
             if (uid / USER_RANGE == user && (name == packageName || name.startsWith("$packageName:"))) found = true
         }
-        require(hasInit) { "无法确认进程检查覆盖完整设备" }
+        require(hasInit) { "Unable to confirm the process check covered the entire device" }
         return found
     }
 }

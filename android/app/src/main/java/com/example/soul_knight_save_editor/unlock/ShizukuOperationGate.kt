@@ -6,13 +6,13 @@ class ShizukuOperationGate {
     private var active = false
     private var stopping = false
     fun begin() = synchronized(lock) {
-        check(!stopping) { "Shizuku 服务正在退出，请稍后重试" }
-        check(!active) { "Shizuku 上一次操作尚未结束，请等待后恢复" }
+        check(!stopping) { "The Shizuku service is shutting down. Try again shortly" }
+        check(!active) { "The previous Shizuku operation has not finished. Wait, then recover" }
         active = true
     }
     fun end() = synchronized(lock) { active = false; lock.notifyAll() }
     fun assertIdle() = synchronized(lock) {
-        check(!active && !stopping) { "Shizuku 上一次操作尚未结束，当前不能恢复" }
+        check(!active && !stopping) { "The previous Shizuku operation has not finished; recovery is not available yet" }
     }
     fun stopAndAwait() = synchronized(lock) {
         stopping = true

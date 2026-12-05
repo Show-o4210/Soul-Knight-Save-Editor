@@ -12,7 +12,7 @@ object SaveReadConsistency {
         stopped: (String, Int) -> Unit, read: (String) -> SaveFile) {
         stopped(packageName, user)
         files.forEach { original ->
-            if (!same(original, read(original.path))) throw SaveSnapshotChanged("读取期间存档发生变化，请保持游戏关闭后重新读取")
+            if (!same(original, read(original.path))) throw SaveSnapshotChanged("The save changed during reading. Keep the game closed and load again")
         }
         stopped(packageName, user)
     }

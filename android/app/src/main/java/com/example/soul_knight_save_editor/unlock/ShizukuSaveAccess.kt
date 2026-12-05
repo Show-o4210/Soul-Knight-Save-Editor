@@ -38,12 +38,12 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
     @Volatile private var instance = ""
     @Volatile override var latestDiagnostic: AccessDiagnostic? = null
         private set
-    @Volatile var statusString = "Shizuku 状态尚未检查"
+    @Volatile var statusString = "Shizuku status has not been checked yet"
         private set
     @Volatile var connected = false
         private set
     private val received = Shizuku.OnBinderReceivedListener { updateAsync() }
-    private val dead = Shizuku.OnBinderDeadListener { disconnected("Shizuku 已停止，请使用 Root 方式启动后重试") }
+    private val dead = Shizuku.OnBinderDeadListener { disconnected("Shizuku has stopped. Start it in Root mode and try again") }
     private val permission = Shizuku.OnRequestPermissionResultListener { code, _ -> if (code == PERMISSION_REQUEST) updateAsync() }
     private val args: Shizuku.UserServiceArgs by lazy {
         @Suppress("DEPRECATION")
@@ -65,7 +65,7 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         remote = null; binder = null; connected = false; verifiedUid = false; statusString = message
         if (!disposed) onStateChanged()
     }
-    private fun background() { check(Looper.myLooper() != Looper.getMainLooper()) { "Shizuku 文件操作必须在后台线程执行" } }
+    private fun background() { check(Looper.myLooper() != Looper.getMainLooper()) { "Shizuku file operations must run on a background thread" } }
     /** Cached UI text is updated only by background SDK checks. */
     fun checkStatus(): String {
         background()
@@ -75,7 +75,7 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
             val uid = if (version >= 13) Shizuku.getUid() else null
             val granted = uid == 0 && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
             ShizukuStatus(running, version, uid, granted, uid == 0 && !granted && Shizuku.shouldShowRequestPermissionRationale(), connected).text
-        } catch (_: Exception) { "Shizuku 状态读取失败，请启动或重新授权后重试" }
+        } catch (_: Exception) { "Failed to read Shizuku status. Start it or grant access again, then retry" }
         return statusString
     }
     /** Called only by an explicit permission button, never by ensureReady or a file operation. */
@@ -90,7 +90,7 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         Shizuku.requestPermission(PERMISSION_REQUEST)
     }
     override fun ensureReady() {
-        background(); checkCancellation(); check(!disposed) { "Shizuku 通道已关闭" }
+        background(); checkCancellation(); check(!disposed) { "Shizuku channel is closed" }
         checkStatus()
         if (!Shizuku.pingBinder()) throw AccessFailure(AccessFailureKind.SESSION_DISCONNECTED, statusString)
         if (Shizuku.isPreV11() || Shizuku.getVersion() < 13 || Shizuku.getUid() != 0 ||
@@ -107,24 +107,24 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
                         if (connection !== this || disposed) return
                         try {
                             val watcher = IBinder.DeathRecipient {
-                                if (binder === service) disconnected("Shizuku UserService 已断开，请重新连接")
+                                if (binder === service) disconnected("Shizuku UserService disconnected. Reconnect to continue")
                             }
                             service.linkToDeath(watcher, 0)
                             binderDeath = watcher; binder = service; remote = IShizukuSaveService.Stub.asInterface(service)
-                            statusString = "Shizuku UserService 已连接，实际身份等待检查"
+                            statusString = "Shizuku UserService connected; verifying its identity"
                         } catch (error: Exception) { bindError = error }
                         latch.countDown()
                     }
                 }
                 override fun onServiceDisconnected(name: ComponentName) {
-                    if (connection === this) disconnected("Shizuku UserService 已断开，请重新连接")
+                    if (connection === this) disconnected("Shizuku UserService disconnected. Reconnect to continue")
                     latch.countDown()
                 }
             }
             connection = callback
             try {
-                timed("绑定 UserService") { Shizuku.bindUserService(args, callback) }
-            } catch (error: Exception) { connection = null; throw failure("绑定 UserService", error) }
+                timed("Bind UserService") { Shizuku.bindUserService(args, callback) }
+            } catch (error: Exception) { connection = null; throw failure("Bind UserService", error) }
             // Do not hold the callback's lock while waiting for the main-thread callback.
             // The actual wait occurs below, outside this synchronized block.
             binding = Binding(latch, callback) { bindError }
@@ -132,17 +132,17 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         val pending = binding ?: return
         if (!pending.latch.await(BIND_SECONDS, TimeUnit.SECONDS) || remote == null) {
             detach(false)
-            throw failure("绑定 UserService", pending.error() ?: TimeoutException("Shizuku UserService 连接超时"))
+            throw failure("Bind UserService", pending.error() ?: TimeoutException("Shizuku UserService connection timed out"))
         }
-        scalar("确认 Root 身份") { JsonPrimitive(it.rootUid()) }.also {
-            if (it.jsonPrimitive.int != 0) throw AccessFailure(AccessFailureKind.ROOT_IDENTITY, "Shizuku UserService 实际身份不是 Root")
+        scalar("Confirm Root identity") { JsonPrimitive(it.rootUid()) }.also {
+            if (it.jsonPrimitive.int != 0) throw AccessFailure(AccessFailureKind.ROOT_IDENTITY, "Shizuku UserService is not running as Root")
         }
         verifiedUid = true
         connected = true
-        instance = timed("确认服务实例") { remote!!.instanceId() }.also {
-            require(Regex("[a-f0-9-]{36}").matches(it)) { "Shizuku 服务实例标识无效" }
+        instance = timed("Confirm service instance") { remote!!.instanceId() }.also {
+            require(Regex("[a-f0-9-]{36}").matches(it)) { "Invalid Shizuku service instance ID" }
         }
-        statusString = "Shizuku UserService 实际 UID=0；游戏目录尚未检查"
+        statusString = "Shizuku UserService is running as UID=0; the game directory has not been checked yet"
         binding = null
     }
     private data class Binding(val latch: CountDownLatch, val callback: ServiceConnection, val error: () -> Throwable?)
@@ -159,20 +159,20 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         val cause = if (error is java.util.concurrent.ExecutionException) error.cause ?: error else error
         if (cause is AccessFailure) return cause
         val timeout = cause is TimeoutException
-        statusString = if (timeout) "Shizuku 操作超时，请检查授权和服务状态" else "Shizuku 文件通道中断，请重新检查服务状态"
+        statusString = if (timeout) "Shizuku operation timed out. Check the permission and service state" else "Shizuku file channel interrupted. Check the service state again"
         val diagnostic = AccessDiagnostic(backend, stage, targetPackage, targetUser,
-            if (verifiedUid) "uid=0（UserService 已验证）" else "UserService 身份尚未验证", null, elapsed,
-            "传输错误：" + ShizukuWire.sanitize(cause.message ?: cause.javaClass.simpleName))
+            if (verifiedUid) "uid=0 (UserService verified)" else "UserService identity has not been verified", null, elapsed,
+            "Transfer error: " + ShizukuWire.sanitize(cause.message ?: cause.javaClass.simpleName))
         latestDiagnostic = diagnostic
         return AccessFailure(if (timeout) AccessFailureKind.TIMEOUT else AccessFailureKind.SESSION_DISCONNECTED,
-            "$stage 未完成；$statusString", diagnostic, uncertain, cause)
+            "$stage did not complete; $statusString", diagnostic, uncertain, cause)
     }
     private fun <T> timed(stage: String, writingOperation: Boolean = false, cleanup: () -> Unit = {}, block: () -> T): T {
         background(); checkCancellation()
         val started = System.nanoTime()
         val future = synchronized(ipcLock) {
             if (pendingTask?.isDone == false) throw AccessFailure(AccessFailureKind.WRITE_NOT_IDLE,
-                "Shizuku 上一次传输尚未结束，请等待后重试", latestDiagnostic, writerGuard.contains("instance"))
+                "The previous Shizuku transfer has not finished yet. Wait and try again", latestDiagnostic, writerGuard.contains("instance"))
             ipcWorker.submit<T> { block() }.also { pendingTask = it }
         }
         try { return future.get(remainingReadMillis(OPERATION_SECONDS * 1000), TimeUnit.MILLISECONDS) }
@@ -181,20 +181,20 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         // Binder calls are not interruptible. Never cancel or kill a running remote write.
     }
     private fun scalar(stage: String, block: (IShizukuSaveService) -> JsonElement): JsonElement =
-        timed(stage) { block(remote ?: throw AccessFailure(AccessFailureKind.SESSION_DISCONNECTED, "Shizuku 未连接")) }
-    private fun ready(): IShizukuSaveService { ensureReady(); return remote ?: error("Shizuku 未连接") }
+        timed(stage) { block(remote ?: throw AccessFailure(AccessFailureKind.SESSION_DISCONNECTED, "Shizuku not connected")) }
+    private fun ready(): IShizukuSaveService { ensureReady(); return remote ?: error("Shizuku not connected") }
     private fun target(packageName: String?, user: Int?) { targetPackage = packageName; targetUser = user }
     private fun pathTarget(path: String) {
         val match = Regex("^/data/(?:user/([0-9]+)|data)/([^/]+)").find(path)
         target(match?.groupValues?.get(2), match?.groupValues?.get(1)?.toIntOrNull() ?: 0)
     }
-    override fun stop(packageName: String, user: Int) { ShizukuWire.target(packageName, user); target(packageName, user); val service = ready(); scalar("检查游戏运行状态") { decode(service.stop(packageName, user)) } }
-    override fun exists(directory: String): Boolean { ShizukuWire.directory(directory); pathTarget(directory); val service = ready(); return scalar("检查目录") { decode(service.exists(directory)) }.jsonPrimitive.boolean }
-    override fun list(root: String, source: SaveSource): List<String> { ShizukuWire.directory(root, true); pathTarget(root); val service = ready(); return scalar("列出存档") { decode(service.list(root, source.ordinal)) }.jsonArray.map { it.jsonPrimitive.content } }
-    override fun packages(user: Int): String { require(user in 0..100000); target(null, user); val service = ready(); return scalar("列出应用") { decode(service.packages(user)) }.jsonPrimitive.content }
-    override fun probePaths(packageName: String, user: Int): List<String> { ShizukuWire.target(packageName, user); target(packageName, user); val service = ready(); return scalar("探测存档") { decode(service.probePaths(packageName, user)) }.jsonArray.map { it.jsonPrimitive.content } }
-    override fun version(packageName: String): String { ShizukuWire.target(packageName, 0); target(packageName, if (targetPackage == packageName) targetUser else null); val service = ready(); return scalar("读取版本") { decode(service.packageVersion(packageName)) }.jsonPrimitive.content }
-    override fun backupPaths(packageName: String, user: Int): List<String> { ShizukuWire.target(packageName, user); target(packageName, user); val service = ready(); return scalar("列出备份文件") { decode(service.backupPaths(packageName, user)) }.jsonArray.map { it.jsonPrimitive.content } }
+    override fun stop(packageName: String, user: Int) { ShizukuWire.target(packageName, user); target(packageName, user); val service = ready(); scalar("Check game running state") { decode(service.stop(packageName, user)) } }
+    override fun exists(directory: String): Boolean { ShizukuWire.directory(directory); pathTarget(directory); val service = ready(); return scalar("Check directory") { decode(service.exists(directory)) }.jsonPrimitive.boolean }
+    override fun list(root: String, source: SaveSource): List<String> { ShizukuWire.directory(root, true); pathTarget(root); val service = ready(); return scalar("List saves") { decode(service.list(root, source.ordinal)) }.jsonArray.map { it.jsonPrimitive.content } }
+    override fun packages(user: Int): String { require(user in 0..100000); target(null, user); val service = ready(); return scalar("List apps") { decode(service.packages(user)) }.jsonPrimitive.content }
+    override fun probePaths(packageName: String, user: Int): List<String> { ShizukuWire.target(packageName, user); target(packageName, user); val service = ready(); return scalar("Probe save") { decode(service.probePaths(packageName, user)) }.jsonArray.map { it.jsonPrimitive.content } }
+    override fun version(packageName: String): String { ShizukuWire.target(packageName, 0); target(packageName, if (targetPackage == packageName) targetUser else null); val service = ready(); return scalar("Read version") { decode(service.packageVersion(packageName)) }.jsonPrimitive.content }
+    override fun backupPaths(packageName: String, user: Int): List<String> { ShizukuWire.target(packageName, user); target(packageName, user); val service = ready(); return scalar("List backup files") { decode(service.backupPaths(packageName, user)) }.jsonArray.map { it.jsonPrimitive.content } }
     override fun read(path: String): SaveFile = readFile(path, false)
     override fun readBackup(path: String): SaveFile = readFile(path, true)
     private fun readFile(path: String, backupOnly: Boolean): SaveFile {
@@ -202,23 +202,23 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         pathTarget(path)
         val service = ready()
         var descriptor: ParcelFileDescriptor? = null
-        return timed("读取存档", cleanup = { runCatching { descriptor?.close() } }) {
+        return timed("Load save", cleanup = { runCatching { descriptor?.close() } }) {
             val pipe = service.read(path, backupOnly).also { descriptor = it }
             val packet = ParcelFileDescriptor.AutoCloseInputStream(pipe).use { input ->
                 StreamProtocol.read(input, UnlockEngine.MAX_BYTES).also { pipe.checkError() }
             }
             val metadata = decode(packet.metadata).jsonPrimitive.content
-            ShizukuWire.file(metadata, packet.bytes).also { require(it.path == path) { "读取路径与请求不一致" } }
+            ShizukuWire.file(metadata, packet.bytes).also { require(it.path == path) { "The read path does not match the request" } }
         }
     }
     override fun replace(file: SaveFile, bytes: ByteArray) {
         ShizukuWire.path(file.path); require(bytes.size in 1..UnlockEngine.MAX_BYTES)
         pathTarget(file.path)
-        if (lostWriter || writerGuard.contains("instance")) throw AccessFailure(AccessFailureKind.WRITE_NOT_IDLE, "先前 Shizuku 写入结果尚未确认，请先恢复未完成事务", latestDiagnostic, true)
+        if (lostWriter || writerGuard.contains("instance")) throw AccessFailure(AccessFailureKind.WRITE_NOT_IDLE, "The previous Shizuku write result has not been confirmed. Recover the unfinished transaction first", latestDiagnostic, true)
         val service = ready()
-        require(Regex("[a-f0-9-]{36}").matches(instance)) { "Shizuku 服务实例尚未确认，已停止写入" }
+        require(Regex("[a-f0-9-]{36}").matches(instance)) { "The Shizuku service instance has not been confirmed; writing stopped" }
         check(writerGuard.edit().putString("instance", instance).putInt("boot", bootCount()).commit()) {
-            "无法持久保存 Shizuku 写入状态，已停止写入"
+            "Unable to persist the Shizuku write state; writing stopped"
         }
         val pipe = ParcelFileDescriptor.createReliablePipe()
         writing = true
@@ -230,26 +230,26 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
             }
         }
         try {
-            val response = timed("写回存档", writingOperation = true, cleanup = { runCatching { pipe[1].closeWithError("写入客户端超时") } }) {
+            val response = timed("Write back save", writingOperation = true, cleanup = { runCatching { pipe[1].closeWithError("Write client timed out") } }) {
                 val response = service.replace(ShizukuWire.metadata(file), pipe[0], bytes.size.toLong(), StreamProtocol.sha(bytes))
                 sender.get(OPERATION_SECONDS, TimeUnit.SECONDS)
                 response
             }
             try {
-                require(decode(response).jsonPrimitive.boolean) { "Shizuku 写回确认结果无效" }
+                require(decode(response).jsonPrimitive.boolean) { "Invalid confirmation result from the Shizuku write-back" }
             } catch (error: AccessFailure) {
                 if (!error.uncertainWrite) clearConfirmedWriter()
                 throw error
             } catch (error: Exception) {
                 // Malformed or missing response fields are an unknown outcome, never a confirmation.
-                throw failure("写回返回校验", error, true)
+                throw failure("Write-back return verification", error, true)
             }
             clearConfirmedWriter()
         } finally { writing = false; runCatching { pipe[0].close() }; runCatching { pipe[1].close() } }
     }
     private fun clearConfirmedWriter() {
         if (!writerGuard.edit().remove("instance").remove("boot").commit()) throw AccessFailure(AccessFailureKind.IO,
-            "写入结果已返回，但无法保存完成状态；请先确认恢复", latestDiagnostic, true)
+            "The write result was returned, but the completion state could not be saved. Confirm recovery first", latestDiagnostic, true)
         lostWriter = false
     }
     override fun assertIdleForRecovery() {
@@ -259,11 +259,11 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
             val previousBoot = writerGuard.getInt("boot", -1)
             val currentBoot = bootCount()
             if (!ShizukuWriterFence.mayCheckIdle(previousInstance, instance, previousBoot, currentBoot)) throw AccessFailure(AccessFailureKind.WRITE_NOT_IDLE,
-                "写入期间 Shizuku 服务已消失，无法确认旧写入结束；请重启设备后再恢复，事务备份已保留", latestDiagnostic, true)
+                "The Shizuku service disappeared during the write, so the previous write cannot be confirmed finished. Reboot the device before recovering; the transaction backup has been kept", latestDiagnostic, true)
         } else if (lostWriter) throw AccessFailure(AccessFailureKind.WRITE_NOT_IDLE,
-            "Shizuku 写入结果尚未确认；请保留事务备份", latestDiagnostic, true)
-        scalar("确认旧写入结束") { decode(service.assertIdle()).also { require(it.jsonPrimitive.boolean) } }
-        check(writerGuard.edit().remove("instance").remove("boot").commit()) { "无法保存 Shizuku 恢复状态" }
+            "The Shizuku write result has not been confirmed; keep the transaction backup", latestDiagnostic, true)
+        scalar("Confirm the previous write has ended") { decode(service.assertIdle()).also { require(it.jsonPrimitive.boolean) } }
+        check(writerGuard.edit().remove("instance").remove("boot").commit()) { "Unable to save the Shizuku recovery state" }
         lostWriter = false
     }
     private fun bootCount(): Int = Settings.Global.getInt(application.contentResolver, Settings.Global.BOOT_COUNT, -1)
@@ -291,7 +291,7 @@ class ShizukuSaveAccess(context: Context, private val onStateChanged: () -> Unit
         val mayRelease = !writing && !lostWriter && !writerGuard.contains("instance") &&
             pendingTask?.isDone != false && service != null
         val idle = mayRelease && runCatching {
-            timed("释放服务前确认") { decode(service!!.assertIdle()).jsonPrimitive.boolean }
+            timed("Confirm before releasing the service") { decode(service!!.assertIdle()).jsonPrimitive.boolean }
         }.getOrDefault(false)
         // remove=true is used only after the service and shell both confirm actual completion.
         detach(idle)

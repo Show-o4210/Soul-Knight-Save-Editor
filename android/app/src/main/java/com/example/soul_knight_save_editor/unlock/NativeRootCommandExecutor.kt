@@ -16,7 +16,7 @@ internal class NativeRootCommandExecutor(
     private var fallbackDisabled = false
     private var magisk: Boolean? = null
     private val checkedRoots = mutableSetOf<String>()
-    val diagnosticSuffix: String get() = if (usingMaster) "（Magisk 全局挂载视图）" else ""
+    val diagnosticSuffix: String get() = if (usingMaster) "(Magisk global mount view)" else ""
 
     @Synchronized override fun close() {
         ordinary.close()
@@ -58,17 +58,17 @@ internal class NativeRootCommandExecutor(
                 val root = SaveLayout.root(request.packageName, request.user)
                 if (checkedRoots.add(root)) {
                     if (!ordinaryUidZero) {
-                        ordinaryUidZero = uidZero(probe(ordinary, "id", "备用前权限身份检查"))
+                        ordinaryUidZero = uidZero(probe(ordinary, "id", "Pre-fallback permission identity check"))
                         if (!ordinaryUidZero) fallbackDisabled = true
                     }
                     if (ordinaryUidZero && !fallbackDisabled) {
                         val command = "LC_ALL=C stat -L -c '%F' ${quote(root)}"
-                        val visible = probe(ordinary, command, "普通 su 挂载视图目录检查")
+                        val visible = probe(ordinary, command, "Normal su mount view directory check")
                         // Unknown failures (including old stat's unsupported -L), denied access
                         // and non-directory operands stay on the existing ordinary-su path.
                         if (missing(visible, root) && suExecutable.startsWith('/')) {
                             if (magisk == null) {
-                                val version = probe(ordinary, "${quote(suExecutable)} -v", "识别 Magisk su")
+                                val version = probe(ordinary, "${quote(suExecutable)} -v", "Identify Magisk su")
                                 magisk = version.exitCode == 0 && magiskVersion.matches(version.mergedOutput.trim())
                                 if (magisk != true) fallbackDisabled = true
                             }
@@ -76,12 +76,12 @@ internal class NativeRootCommandExecutor(
                                 val candidate = executorFactory(listOf(suExecutable, "--mount-master"))
                                 var accepted = false
                                 try {
-                                    if (uidZero(probe(candidate, "id", "Magisk 全局视图权限身份检查"))) {
-                                        val directory = probe(candidate, command, "Magisk 全局挂载视图目录检查")
+                                    if (uidZero(probe(candidate, "id", "Magisk global view permission identity check"))) {
+                                        val directory = probe(candidate, command, "Magisk global mount view directory check")
                                         if (directory.exitCode == 0 && directory.mergedOutput.trim() == "directory") {
-                                            val actual = probe(candidate, "readlink -f ${quote(root)}", "Magisk 全局视图路径检查")
+                                            val actual = probe(candidate, "readlink -f ${quote(root)}", "Magisk global view path check")
                                             if (actual.exitCode == 0) {
-                                                require(sameRoot(root, actual.mergedOutput.trim())) { "全局挂载视图的目标目录指向范围外位置，已停止" }
+                                                require(sameRoot(root, actual.mergedOutput.trim())) { "The global mount view target points outside the allowed scope; stopped" }
                                                 master?.close()
                                                 master = candidate
                                                 usingMaster = true
@@ -101,7 +101,7 @@ internal class NativeRootCommandExecutor(
             // A failed/uncertain write is never replayed in a different shell. Discovery grep
             // and hashes also pin the view before reading any actual source bytes.
             if (request.writing || request.inputBase64 != null ||
-                request.sensitiveOutput && request.stage != "检查目标游戏运行状态" ||
+                request.sensitiveOutput && request.stage != "Check target game running state" ||
                 request.stage in sourceReadStages) pinned = true
             val delegate = if (usingMaster) checkNotNull(master) else ordinary
             val output = delegate.execute(bounded(request))
@@ -122,8 +122,8 @@ internal class NativeRootCommandExecutor(
         private val magiskVersion = Regex(
             "(?:[0-9]+(?:\\.[0-9]+)*|[A-Fa-f0-9]{7,40})(?:[-+][A-Za-z0-9._+-]+)?:MAGISKSU"
         )
-        private val sourceReadStages = setOf("读取存档内容", "读取完整性校验", "兼容读取完整性校验",
-            "检查 XML 搜索特征", "写回 SHA-256 只读自检", "旧版 SHA-256 兼容自检")
+        private val sourceReadStages = setOf("Read save contents", "Read integrity check", "Compatible read integrity check",
+            "Check XML search signature", "Write-back SHA-256 read-only self-check", "Legacy SHA-256 compatibility self-check")
         private fun uidZero(result: RootCommandResult): Boolean = result.exitCode == 0 &&
             Regex("(?:^|\\s)uid=([0-9]+)(?:\\([^)]*\\))?(?:\\s|$)")
                 .find(result.mergedOutput.trim())?.groupValues?.get(1)?.toIntOrNull() == 0

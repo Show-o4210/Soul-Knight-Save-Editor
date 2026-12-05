@@ -18,8 +18,8 @@ class ShizukuSaveService(context: Context) : IShizukuSaveService.Stub() {
         context.applicationInfo.sourceDir)
 
     private fun authorize() {
-        check(Binder.getCallingUid() == ownUid) { "仅允许本应用访问 Shizuku 存档服务" }
-        check(Process.myUid() == 0) { "Shizuku 以 ADB / shell 身份运行；请在 Shizuku 中使用 Root 方式启动" }
+        check(Binder.getCallingUid() == ownUid) { "Only this app may access the Shizuku save service" }
+        check(Process.myUid() == 0) { "Shizuku is running as ADB / shell. Start Shizuku in Root mode" }
     }
     private fun scalar(block: () -> JsonElement): String {
         authorize()
@@ -38,7 +38,7 @@ class ShizukuSaveService(context: Context) : IShizukuSaveService.Stub() {
     }
     override fun list(root: String, sourceId: Int) = scalar {
         ShizukuWire.directory(root, true)
-        val source = SaveSource.entries.getOrNull(sourceId) ?: error("存档来源无效")
+        val source = SaveSource.entries.getOrNull(sourceId) ?: error("Invalid save source")
         JsonArray(storage.list(root, source).also { require(it.size <= 128) }.map(::JsonPrimitive))
     }
     override fun packages(user: Int) = scalar {
@@ -78,7 +78,7 @@ class ShizukuSaveService(context: Context) : IShizukuSaveService.Stub() {
                     }
                 } catch (error: Exception) {
                     if (!released) { gate.end(); released = true }
-                    runCatching { pipe[1].closeWithError("Shizuku 文件流中断") }
+                    runCatching { pipe[1].closeWithError("Shizuku file stream interrupted") }
                 }
                 finally { if (!released) gate.end() }
             }
@@ -93,7 +93,7 @@ class ShizukuSaveService(context: Context) : IShizukuSaveService.Stub() {
         }
         // Caller-provided mode/owner/context cannot grant a different permission or label.
         val live = storage.read(requested.path)
-        require(live.owner == requested.owner && live.mode == requested.mode && live.context == requested.context) { "写回元数据与当前文件不一致，请重新扫描" }
+        require(live.owner == requested.owner && live.mode == requested.mode && live.context == requested.context) { "Write-back metadata does not match the current file. Scan again" }
         storage.replace(live, bytes)
         JsonPrimitive(true)
     } }
@@ -101,11 +101,11 @@ class ShizukuSaveService(context: Context) : IShizukuSaveService.Stub() {
         authorize()
         return try { gate.assertIdle(); storage.assertIdleForRecovery(); ShizukuWire.success(JsonPrimitive(true), storage.latestDiagnostic) }
         catch (error: Exception) { ShizukuWire.failure(AccessFailure(AccessFailureKind.WRITE_NOT_IDLE,
-            "Shizuku 上一次写入尚未确认结束，请等待后重试恢复", storage.latestDiagnostic, true, error), storage.latestDiagnostic) }
+            "The previous Shizuku write has not been confirmed complete. Wait, then retry recovery", storage.latestDiagnostic, true, error), storage.latestDiagnostic) }
     }
     override fun diagnostics(): String { authorize(); return ShizukuWire.success(JsonNull, storage.latestDiagnostic) }
     override fun destroy() {
-        check(Binder.getCallingUid() in setOf(0, ownUid)) { "不允许销毁 Shizuku 服务" }
+        check(Binder.getCallingUid() in setOf(0, ownUid)) { "The Shizuku service cannot be destroyed" }
         // Version changes must wait for the old writer, too. Never kill a process still replacing a save.
         Thread {
             gate.stopAndAwait()

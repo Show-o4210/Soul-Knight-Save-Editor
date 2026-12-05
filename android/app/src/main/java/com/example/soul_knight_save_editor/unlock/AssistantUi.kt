@@ -75,11 +75,11 @@ private val freeColors = darkColorScheme(primary = Color(0xFFE7E7EB), onPrimary 
 private val guideColors = darkColorScheme(primary = Color(0xFFE1D0FB), onPrimary = Color(0xFF38264F),
     background = Color(0xFF675A7B), surface = Color(0xFF423550),
     onSurface = Color(0xFFFFF8FF), onSurfaceVariant = Color(0xFFE8DBF3), outlineVariant = Color(0xFFA995BF))
-private val names = mapOf("Knight" to "骑士", "Ranger" to "游侠", "Mage" to "法师", "Assassin" to "刺客",
-    "Alchemist" to "炼金术士", "Engineer" to "工程师", "Vampire" to "吸血鬼", "Paladin" to "圣骑士",
-    "Priest" to "牧师", "Robot" to "机器人", "LadyChef" to "厨娘")
+private val names = mapOf("Knight" to "Knight", "Ranger" to "Ranger", "Mage" to "Mage", "Assassin" to "Assassin",
+    "Alchemist" to "Alchemist", "Engineer" to "Engineer", "Vampire" to "Vampire", "Paladin" to "Paladin",
+    "Priest" to "Priest", "Robot" to "Robot", "LadyChef" to "Chef")
 internal fun Hero.label() = "${names[name] ?: name} · c$index"
-private fun accountLabel(value: String) = if (value.isEmpty()) "本地账号" else "账号 …${value.takeLast(4)}"
+private fun accountLabel(value: String) = if (value.isEmpty()) "Local account" else "Account …${value.takeLast(4)}"
 private fun timestamp(value: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(value))
 
 @Composable fun AssistantApp(model: AssistantModel, chooseFolder: () -> Unit, openFolder: () -> Unit, importBackup: () -> Unit = {},
@@ -123,7 +123,7 @@ private fun timestamp(value: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.getD
     }
     SideEffect { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = state.mode == AssistantMode.QUICK } }
     BackHandler(state.mode != null && state.preview == null && state.applyOutcome == null) {
-        if (state.busy) model.notice("操作进行中，请等待完成")
+        if (state.busy) model.notice("Operation in progress. Please wait.")
         else model.back()
     }
     AnimatedContent(targetState = state.mode to state.page, label = "mode-transition", transitionSpec = {
@@ -142,7 +142,7 @@ private fun timestamp(value: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.getD
                         { model.page(AssistantPage.SETTINGS) }, model::back)
                     if (mode != null && mode != AssistantMode.FREE && page == AssistantPage.WORKSPACE &&
                         state.workspaceTab != WorkspaceTabs.saves.id && state.snapshot != null) {
-                        Text(state.dataMode?.let { "本次编辑：${it.label} ${it.extension}" } ?: "请先到存档页选择格式",
+                        Text(state.dataMode?.let { "Editing: ${it.label} ${it.extension}" } ?: "Choose a format on the Saves page first",
                             style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 6.dp))
                     }
                     if (mode == null) Guide(model, Modifier.weight(1f))
@@ -163,10 +163,10 @@ private fun timestamp(value: Long) = SimpleDateFormat("MM-dd HH:mm", Locale.getD
         state.applyOutcome?.let { ApplyOutcomeDialog(it, model::dismissApplyOutcome) }
         cheerFirst?.let { first -> ShowcheerEgg(first) { cheerFirst = null } }
         if (state.consentPromptVisible) AlertDialog(onDismissRequest = model::declinePersonalUse,
-            title = { Text("个人本地存档使用确认") },
-            text = { Text("本工具只应处理你有权访问的个人手机或虚拟机上的本地存档。修改前请查看预览并保留备份；修改结果及使用后果由你自行确认。确认后才可使用写入功能。") },
-            confirmButton = { Button(model::acceptPersonalUse) { Text("我已了解并同意") } },
-            dismissButton = { TextButton(model::declinePersonalUse) { Text("暂不使用写入") } })
+            title = { Text("Personal save use confirmation") },
+            text = { Text("This tool should only be used on local saves on a personal phone or virtual machine that you have permission to access. Review the preview and keep a backup before making changes; you are responsible for the changes and their consequences. You can use write functions only after confirming.") },
+            confirmButton = { Button(model::acceptPersonalUse) { Text("I understand and agree") } },
+            dismissButton = { TextButton(model::declinePersonalUse) { Text("Skip writing for now") } })
     }
 }
 
@@ -192,17 +192,17 @@ private val workspaceSections = listOf(
 @Composable private fun Guide(model: AssistantModel, modifier: Modifier) {
     val state = model.state
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ModeCard("快速模式", "角色、物品与武器快捷修改", "选择角色、物品或武器获取次数；预览后再应用。", AssistantMode.QUICK,
+        ModeCard("Quick Mode", "Quick edits for heroes, items, and weapons", "Select heroes, items, or weapon obtain counts; preview before applying.", AssistantMode.QUICK,
             Modifier.height(204.dp).fillMaxWidth()) { model.chooseMode(AssistantMode.QUICK) }
-        ModeCard("专家模式", "角色、物品与武器逐项选择", "选择条目与参数，预览后统一写回。", AssistantMode.EXPERT,
+        ModeCard("Expert Mode", "Pick heroes, items, and weapons one by one", "Choose entries and parameters, then preview before writing them all back.", AssistantMode.EXPERT,
             Modifier.height(204.dp).fillMaxWidth()) { model.chooseMode(AssistantMode.EXPERT) }
-        ModeCard("自由编辑", "导出解码文件 · 外部应用编辑 · 导入打包", "自行修改文件内容；这里不内置文本编辑器。", AssistantMode.FREE,
+        ModeCard("Free Edit", "Export decoded files · edit in an external app · import and repackage", "Edit file contents yourself; no text editor is built in.", AssistantMode.FREE,
             Modifier.height(204.dp).fillMaxWidth()) { model.chooseMode(AssistantMode.FREE) }
         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .78f),
             contentColor = MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
-                CheckLine("记住选择，下次直接进入", state.rememberMode, true, model::rememberMode)
-                Text("同一套安全检查 · 只处理自己的本地存档", style = MaterialTheme.typography.labelSmall,
+                CheckLine("Remember my choice and skip this next time", state.rememberMode, true, model::rememberMode)
+                Text("The same safety checks · only your own local saves", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             }
         }
@@ -229,7 +229,7 @@ private val workspaceSections = listOf(
                         color = if (dark) Color.White else Color(0xFF332346))
                     Text(description, color = if (free) Color(0xFFD6D6DE) else if (dark) Color(0xFFE3D5F2) else Color(0xFF5A486F), style = MaterialTheme.typography.bodyMedium)
                 }
-                Text("点击进入  →", color = if (dark) Color.White else Color(0xFF513973), fontWeight = FontWeight.SemiBold)
+                Text("Tap to enter  →", color = if (dark) Color.White else Color(0xFF513973), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -249,57 +249,57 @@ private val workspaceSections = listOf(
     var selectedOnly by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-            item { Panel(title = "角色", help = HelpTopics.roles) {
+            item { Panel(title = "Heroes", help = HelpTopics.roles) {
                 catalog?.let { Text(accountLabel(it.account), style = MaterialTheme.typography.labelSmall) }
                 CharacterActionSelector(false, !state.busy, model::characterRelock)
                 if (catalog == null) {
-                    Text("请先读取存档。")
-                    OutlinedButton({ model.tab(WorkspaceTabs.saves) }, enabled = !state.busy) { Text("前往存档") }
+                    Text("Load a save first.")
+                    OutlinedButton({ model.tab(WorkspaceTabs.saves) }, enabled = !state.busy) { Text("Go to saves") }
                 }
             } }
-            if (catalog != null && quick && catalog.heroes.isNotEmpty()) item { Panel(title = "角色与技能", help = HelpTopics.roles) {
-                CheckLine("全部角色解锁", state.choices.quickRoles, !state.busy) { model.quick(roles = it) }
-                CheckLine("全部皮肤解锁", state.choices.quickSkins, !state.busy) { model.quick(skins = it) }
-                CheckLine("角色等级至少 7 级", state.choices.quickLevels, !state.busy && !catalog.xmlOnly && state.progression.isNotEmpty() && state.progression.all { it.level != null }) { model.quick(levels = it) }
-                CheckLine("解锁已有技能条目", state.choices.quickSkills, !state.busy && !catalog.xmlOnly && state.progression.isNotEmpty() && state.progression.all { it.skillError == null }) { model.quick(skills = it) }
-                if (catalog.xmlOnly) Text("等级与技能暂不可用", style = MaterialTheme.typography.labelSmall)
-                if (!state.personalUseAccepted) TextButton(model::requestConsent) { Text("先确认个人使用约定") }
+            if (catalog != null && quick && catalog.heroes.isNotEmpty()) item { Panel(title = "Heroes and skills", help = HelpTopics.roles) {
+                CheckLine("Unlock all heroes", state.choices.quickRoles, !state.busy) { model.quick(roles = it) }
+                CheckLine("Unlock all skins", state.choices.quickSkins, !state.busy) { model.quick(skins = it) }
+                CheckLine("Raise heroes to at least level 7", state.choices.quickLevels, !state.busy && !catalog.xmlOnly && state.progression.isNotEmpty() && state.progression.all { it.level != null }) { model.quick(levels = it) }
+                CheckLine("Unlock existing skill entries", state.choices.quickSkills, !state.busy && !catalog.xmlOnly && state.progression.isNotEmpty() && state.progression.all { it.skillError == null }) { model.quick(skills = it) }
+                if (catalog.xmlOnly) Text("Levels and skills are unavailable for now", style = MaterialTheme.typography.labelSmall)
+                if (!state.personalUseAccepted) TextButton(model::requestConsent) { Text("Confirm personal use first") }
             } }
-            if (catalog != null && quick) item { Panel(title = "宠物", help = HelpTopics.pets) {
+            if (catalog != null && quick) item { Panel(title = "Pets", help = HelpTopics.pets) {
                 Text(state.petMessage, style = MaterialTheme.typography.bodySmall)
-                CheckLine("解锁已有宠物（${state.petStates.size} 项）", state.choices.quickPets,
+                CheckLine("Unlock existing pets (${state.petStates.size})", state.choices.quickPets,
                     !state.busy && state.petStates.isNotEmpty()) { model.quick(pets = it) }
             } }
             item { Status(state) }
             if (state.pending.isNotEmpty()) item { Panel {
-                Text("有未完成的写回，请先恢复", fontWeight = FontWeight.Bold)
-                Button({ model.page(AssistantPage.BACKUPS) }, enabled = !state.busy) { Text("前往备份与恢复") }
+                Text("An unfinished write-back exists. Restore it first", fontWeight = FontWeight.Bold)
+                Button({ model.page(AssistantPage.BACKUPS) }, enabled = !state.busy) { Text("Go to Backup & Restore") }
             } }
             if (catalog != null && !quick) {
-                item { Panel(title = "选择角色", help = HelpTopics.roles) {
-                    OutlinedTextField(query, { query = it }, label = { Text("角色名称或编号") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    CheckLine("只看已选角色条目", selectedOnly, true) { selectedOnly = it }
+                item { Panel(title = "Select heroes", help = HelpTopics.roles) {
+                    OutlinedTextField(query, { query = it }, label = { Text("Hero name or ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    CheckLine("Show selected heroes only", selectedOnly, true) { selectedOnly = it }
                 } }
                 val selected = state.choices.expert
                 val heroes = catalog.heroes.filter { (it.label().contains(query, true) || it.name.contains(query, true)) &&
                     (!selectedOnly || it.index in selected.heroes || it.index in selected.levelHeroes || selected.skins.any { skin -> skin.hero == it.index } || selected.skillIds.any { skill -> skill.hero == it.index }) }
-                if (heroes.isEmpty()) item { Panel { Text("没有匹配条目，试试角色内部名或编号。") } }
-                item { Panel(title = "批量选择", help = HelpTopics.roles) {
+                if (heroes.isEmpty()) item { Panel { Text("No matching entries. Try the hero's internal name or ID.") } }
+                item { Panel(title = "Bulk select", help = HelpTopics.roles) {
                     val selected = state.choices.expert
-                    Text("角色 ${selected.heroes.size} · 皮肤 ${selected.skins.size} · 等级 ${selected.levelHeroes.size} · 技能 ${selected.skillIds.size} · 宠物 ${selected.petIds.size} 项待修改")
+                    Text("Heroes ${selected.heroes.size} · skins ${selected.skins.size} · levels ${selected.levelHeroes.size} · skills ${selected.skillIds.size} · pets ${selected.petIds.size} pending changes")
                     TextButton({ model.select(selected.copy(heroes = selected.heroes + heroes.filter { it.unlocked == false }.map { it.index },
-                        skins = selected.skins + heroes.flatMap { hero -> hero.skins.filterValues { it != 1 }.keys.map { SkinId(hero.index, it) } })) }, enabled = !state.busy) { Text("选择搜索结果的未解锁角色与皮肤") }
-                    TextButton({ model.select(UnlockSelection()) }, enabled = !state.busy) { Text("清空角色页全部选择") }
-                    TextButton({ model.select(selected.copy(levelHeroes = selected.levelHeroes + state.progression.filter { it.level != null && heroes.any { hero -> hero.index == it.hero } }.map { it.hero })) }, enabled = !state.busy) { Text("选择结果的可用等级") }
-                    TextButton({ model.select(selected.copy(skillIds = selected.skillIds + state.progression.filter { heroes.any { hero -> hero.index == it.hero } }.flatMap { progress -> progress.skills.filterValues { !it }.keys.map { SkillId(progress.hero, it) } })) }, enabled = !state.busy) { Text("选择结果的未解锁技能") }
+                        skins = selected.skins + heroes.flatMap { hero -> hero.skins.filterValues { it != 1 }.keys.map { SkinId(hero.index, it) } })) }, enabled = !state.busy) { Text("Select locked heroes and skins from search results") }
+                    TextButton({ model.select(UnlockSelection()) }, enabled = !state.busy) { Text("Clear all selections on the Heroes page") }
+                    TextButton({ model.select(selected.copy(levelHeroes = selected.levelHeroes + state.progression.filter { it.level != null && heroes.any { hero -> hero.index == it.hero } }.map { it.hero })) }, enabled = !state.busy) { Text("Select available levels from results") }
+                    TextButton({ model.select(selected.copy(skillIds = selected.skillIds + state.progression.filter { heroes.any { hero -> hero.index == it.hero } }.flatMap { progress -> progress.skills.filterValues { !it }.keys.map { SkillId(progress.hero, it) } })) }, enabled = !state.busy) { Text("Select locked skills from results") }
                 } }
                 items(heroes, key = { "hero-${it.index}" }) { hero -> HeroCard(hero, state, model) }
-                item { Panel(title = "宠物 · ${state.choices.expert.petIds.size} 项待解锁", help = HelpTopics.pets) {
+                item { Panel(title = "Pets · ${state.choices.expert.petIds.size} to unlock", help = HelpTopics.pets) {
                     Text(state.petMessage)
-                    TextButton({ model.select(state.choices.expert.copy(petIds = state.choices.expert.petIds + state.petStates.filter { !it.unlocked && (it.definition.label.contains(query, true) || it.definition.id.contains(query, true)) }.map { it.definition.id })) }, enabled = !state.busy) { Text("选择搜索结果的未解锁宠物") }
+                    TextButton({ model.select(state.choices.expert.copy(petIds = state.choices.expert.petIds + state.petStates.filter { !it.unlocked && (it.definition.label.contains(query, true) || it.definition.id.contains(query, true)) }.map { it.definition.id })) }, enabled = !state.busy) { Text("Select locked pets from search results") }
                 } }
-                items(state.petStates.filter { (it.definition.label.contains(query, true) || it.definition.id.contains(query, true)) && (!selectedOnly || it.definition.id in selected.petIds) }, key = { "pet-${it.definition.id}" }) { pet -> Panel(title = pet.definition.label, help = HelpTopic(pet.definition.label, "${HelpTopics.pets.text}\n\n宠物 ID：${pet.definition.id}")) {
-                    CheckLine(if (pet.unlocked) "已解锁" else "解锁此宠物", pet.unlocked || pet.definition.id in state.choices.expert.petIds,
+                items(state.petStates.filter { (it.definition.label.contains(query, true) || it.definition.id.contains(query, true)) && (!selectedOnly || it.definition.id in selected.petIds) }, key = { "pet-${it.definition.id}" }) { pet -> Panel(title = pet.definition.label, help = HelpTopic(pet.definition.label, "${HelpTopics.pets.text}\n\nPet ID: ${pet.definition.id}")) {
+                    CheckLine(if (pet.unlocked) "Unlocked" else "Unlock this pet", pet.unlocked || pet.definition.id in state.choices.expert.petIds,
                         !state.busy && !pet.unlocked) { checked ->
                         val selection = state.choices.expert
                         model.select(selection.copy(petIds = if (checked) selection.petIds + pet.definition.id else selection.petIds - pet.definition.id))
@@ -319,12 +319,12 @@ private val workspaceSections = listOf(
     val items = state.itemsFor(renderMode).hasChanges
     val weapons = (if (quick) state.choices.quickWeapons else state.expertWeapons.hasChanges) || state.weaponSkinsFor(renderMode).hasChanges ||
         state.weaponEvolutionFor(renderMode).hasChanges || state.mythicFor(renderMode).hasChanges
-    Text("跨页待修改：角色${if (characters) "已选" else "未选"} · 物品${if (items) "已选" else "未选"} · 武器${if (weapons) "已选" else "未选"}",
+    Text("Pending changes across pages: heroes ${if (characters) "selected" else "not selected"} · items ${if (items) "selected" else "not selected"} · weapons ${if (weapons) "selected" else "not selected"}",
         style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(vertical = 6.dp))
     Button(onPreview, enabled = !state.busy && state.pending.isEmpty() && state.personalUseAccepted && state.mode == renderMode &&
         (characters || items || weapons) && state.itemsFor(renderMode).valid && (quick || state.expertWeapons.valid),
         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 52.dp).testTag("preview-all-edits")) {
-        Text("预览全部待修改内容")
+        Text("Preview all pending changes")
     }
 }
 
@@ -332,12 +332,12 @@ private val workspaceSections = listOf(
     var expanded by rememberSaveable(hero.index) { mutableStateOf(false) }
     val selection = state.choices.expert
     Panel(title = hero.label(), help = HelpTopics.roles) {
-        Text("${hero.skins.count { it.value == 1 }}/${hero.skins.size} 皮肤已解锁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (hero.unlocked != null) CheckLine(if (hero.unlocked) "角色已解锁" else "解锁角色", hero.unlocked || hero.index in selection.heroes, !state.busy && !hero.unlocked) {
+        Text("${hero.skins.count { it.value == 1 }}/${hero.skins.size} skins unlocked", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (hero.unlocked != null) CheckLine(if (hero.unlocked) "Hero unlocked" else "Unlock hero", hero.unlocked || hero.index in selection.heroes, !state.busy && !hero.unlocked) {
             model.select(selection.copy(heroes = if (it) selection.heroes + hero.index else selection.heroes - hero.index))
         }
         val progress = state.progression.firstOrNull { it.hero == hero.index }
-        CheckLine("等级至少 7 · 当前 ${progress?.level ?: "不可用"}", hero.index in selection.levelHeroes,
+        CheckLine("Level at least 7 · current ${progress?.level ?: "unavailable"}", hero.index in selection.levelHeroes,
             !state.busy && progress?.level != null) {
             model.select(selection.copy(levelHeroes = if (it) selection.levelHeroes + hero.index else selection.levelHeroes - hero.index))
         }
@@ -345,17 +345,17 @@ private val workspaceSections = listOf(
         progress?.skillError?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
         progress?.skills?.forEach { (id, unlocked) ->
             val skill = SkillId(hero.index, id)
-            CheckLine("技能 #$id${if (unlocked) " · 已解锁" else ""}", unlocked || skill in selection.skillIds, !state.busy && !unlocked) {
+            CheckLine("Skill #$id${if (unlocked) " · Unlocked" else ""}", unlocked || skill in selection.skillIds, !state.busy && !unlocked) {
                 model.select(selection.copy(skillIds = if (it) selection.skillIds + skill else selection.skillIds - skill))
             }
         }
         Row {
-            TextButton({ model.select(selection.copy(skins = selection.skins + hero.skins.filterValues { it != 1 }.keys.map { SkinId(hero.index, it) })) }, enabled = !state.busy) { Text("选择未解锁皮肤") }
-            TextButton({ expanded = !expanded }) { Text(if (expanded) "收起" else "展开") }
+            TextButton({ model.select(selection.copy(skins = selection.skins + hero.skins.filterValues { it != 1 }.keys.map { SkinId(hero.index, it) })) }, enabled = !state.busy) { Text("Select locked skins") }
+            TextButton({ expanded = !expanded }) { Text(if (expanded) "Collapse" else "Expand") }
         }
         if (expanded) hero.skins.toSortedMap().forEach { (id, value) ->
             val skin = SkinId(hero.index, id)
-            CheckLine("皮肤 #$id · ${if (value == 1) "已解锁" else "原值 $value"}", value == 1 || skin in selection.skins, !state.busy && value != 1) {
+            CheckLine("Skin #$id · ${if (value == 1) "unlocked" else "original value $value"}", value == 1 || skin in selection.skins, !state.busy && value != 1) {
                 model.select(selection.copy(skins = if (it) selection.skins + skin else selection.skins - skin))
             }
         }
@@ -370,60 +370,60 @@ private val workspaceSections = listOf(
     var renameText by remember { mutableStateOf("") }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Panel {
-            Text("备份与恢复", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("把原件留在自己手里", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("当前版本：${state.packageName}", style = MaterialTheme.typography.labelSmall)
-            Text("当前存档备份包含本地 .data、.data.new、原生临时恢复分片与识别到的 XML。备份含个人存档，请勿公开分享。", style = MaterialTheme.typography.bodySmall)
+            Text("Backup & restore", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Keep your originals safe", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Current version: ${state.packageName}", style = MaterialTheme.typography.labelSmall)
+            Text("The current save backup includes the local .data, .data.new, native temporary recovery shards, and any XML found. Backups contain personal save data—do not share them publicly.", style = MaterialTheme.typography.bodySmall)
         } }
-        item { Panel(title = "备份文件夹", help = HelpTopics.backups) {
-            Text(state.folder?.let { BackupDestination.label(Uri.parse(it)) } ?: "尚未选择。建议在“文档”中建立专用文件夹。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item { Panel(title = "Backup folder", help = HelpTopics.backups) {
+            Text(state.folder?.let { BackupDestination.label(Uri.parse(it)) } ?: "Not selected yet. We recommend creating a dedicated folder in Documents.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(chooseFolder, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (state.folder == null) "选择文件夹" else "更换目录") }
-                OutlinedButton(openFolder, enabled = !state.busy && state.folder != null, modifier = Modifier.weight(1f)) { Text("打开文件夹") }
+                OutlinedButton(chooseFolder, enabled = !state.busy, modifier = Modifier.weight(1f)) { Text(if (state.folder == null) "Choose folder" else "Change folder") }
+                OutlinedButton(openFolder, enabled = !state.busy && state.folder != null, modifier = Modifier.weight(1f)) { Text("Open folder") }
             }
-            CheckLine("导出成功后自动打开文件夹", state.autoOpenFolder, !state.busy, model::autoOpen)
-            Button(model::backupNow, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth()) { Text("备份当前本地存档") }
-            OutlinedButton(importBackup, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth()) { Text("导入备份 ZIP") }
-            Text(if (state.backupLimit == 0) "应用内备份不限数量。可在设置中更改保留上限。" else "每个游戏最多保留 ${state.backupLimit} 份，超出后删除最旧备份。", style = MaterialTheme.typography.bodySmall)
+            CheckLine("Open folder automatically after export", state.autoOpenFolder, !state.busy, model::autoOpen)
+            Button(model::backupNow, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Back up current local save") }
+            OutlinedButton(importBackup, enabled = !state.busy && state.pending.isEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Import backup ZIP") }
+            Text(if (state.backupLimit == 0) "In-app backups are unlimited. You can change the retention limit in Settings." else "Keep up to ${state.backupLimit} backups per game; the oldest is deleted when the limit is exceeded.", style = MaterialTheme.typography.bodySmall)
         } }
         item { Status(state) }
         items(state.pending, key = { "pending-$it" }) { id -> Panel {
-            Text("未完成的写回", fontWeight = FontWeight.Bold)
-            Text(state.pendingPackages[id] ?: "待核对目标", style = MaterialTheme.typography.labelSmall)
+            Text("Unfinished write-back", fontWeight = FontWeight.Bold)
+            Text(state.pendingPackages[id] ?: "Target pending verification", style = MaterialTheme.typography.labelSmall)
             Text(timestamp(id.substringBefore('-').toLongOrNull() ?: 0))
-            Button({ model.restore(id, true) }, enabled = !state.busy) { Text("恢复未完成事务") }
+            Button({ model.restore(id, true) }, enabled = !state.busy) { Text("Recover unfinished transaction") }
         } }
         val records = state.backupRecords.filter { it.packageName == state.packageName }
-        if (records.isNotEmpty()) item { Section("当前游戏的备份", "本地快照与修改前原件按时间排列。外部导出副本不参与自动清理。") }
+        if (records.isNotEmpty()) item { Section("Backups for the current game", "Local snapshots and pre-change originals are ordered by time. External exported copies are not auto-cleaned.") }
         items(records, key = { it.key }) { record -> Panel {
             Text(state.backupNames[record.key].orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("${timestamp(record.createdAt)} · ${record.count} 个文件 · ${if (record.kind == "local-save") "本地存档快照" else "修改前原件"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (record.kind == "pre-change") Text("仅还原备份内的文件，不是全部游戏数据。", style = MaterialTheme.typography.bodySmall)
+            Text("${timestamp(record.createdAt)} · ${record.count} files · ${if (record.kind == "local-save") "local save snapshot" else "original before change"}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (record.kind == "pre-change") Text("Restores only the files in the backup, not all game data.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ renameId = record.key; renameText = state.backupNames[record.key].orEmpty() }, enabled = !state.busy) { Text("重命名") }
+                TextButton({ renameId = record.key; renameText = state.backupNames[record.key].orEmpty() }, enabled = !state.busy) { Text("Rename") }
                 TextButton({
                     if (record.key.startsWith("transaction:")) model.exportOriginal(record.key.removePrefix("transaction:"))
                     else state.archives.singleOrNull { "archive:${it.file.name}" == record.key }?.let(model::exportArchive)
-                }, enabled = !state.busy && state.folder != null) { Text("导出") }
-                TextButton({ restoreId = record.key }, enabled = !state.busy && state.pending.isEmpty()) { Text("还原存档") }
+                }, enabled = !state.busy && state.folder != null) { Text("Export") }
+                TextButton({ restoreId = record.key }, enabled = !state.busy && state.pending.isEmpty()) { Text("Restore save") }
             }
         } }
 
     }
-    restoreId?.let { id -> AlertDialog(onDismissRequest = { restoreId = null }, title = { Text("还原 ${state.backupNames[id].orEmpty()}？") },
+    restoreId?.let { id -> AlertDialog(onDismissRequest = { restoreId = null }, title = { Text("Restore ${state.backupNames[id].orEmpty()}?") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("目标游戏：${state.packageName}")
-            Text("还原时的读取开关处理：")
+            Text("Target game: ${state.packageName}")
+            Text("Read switch handling during restore:")
             SaveDataModePicker(restoreMode, !state.busy) { restoreMode = it }
-            Text(if (restoreMode == SaveDataMode.MODERN) "按备份中的原值恢复读取开关，不强制归零；备份没有 XML 时保留当前开关。"
-                else "对应账号已有的读取开关设为 0，缺失键不新增。")
-            Text("请先保存并彻底退出游戏。检查通过后，把备份内全部文件覆盖回原位置。后续本地进度会被覆盖；还原前会自动备份当前文件。游戏中途启动时停止操作并保留恢复记录。不会删除备份之外的文件。")
+            Text(if (restoreMode == SaveDataMode.MODERN) "Restore read switches from the original values in the backup instead of forcing them to 0; if the backup has no XML, keep the current switches."
+                else "Existing read switches for the matching account are set to 0; missing keys are not added.")
+            Text("Save and fully quit the game first. After the check passes, copy all files from the backup back to their original locations. Later local progress will be overwritten; the current files are backed up automatically before restoring. If the game starts midway, the operation stops and keeps a recovery record. Files outside the backup are not deleted.")
         } },
-        confirmButton = { Button({ restoreId = null; model.restoreBackup(id, restoreMode) }, enabled = !state.busy) { Text("确认还原") } }, dismissButton = { TextButton({ restoreId = null }) { Text("取消") } }) }
-    renameId?.let { id -> AlertDialog(onDismissRequest = { renameId = null }, title = { Text("重命名备份") },
-        text = { OutlinedTextField(renameText, { renameText = it }, label = { Text("备份名称") }, singleLine = true) },
-        confirmButton = { Button({ renameId = null; model.renameBackup(id, renameText) }, enabled = renameText.isNotBlank()) { Text("保存") } },
-        dismissButton = { TextButton({ renameId = null }) { Text("取消") } }) }
+        confirmButton = { Button({ restoreId = null; model.restoreBackup(id, restoreMode) }, enabled = !state.busy) { Text("Confirm restore") } }, dismissButton = { TextButton({ restoreId = null }) { Text("Cancel") } }) }
+    renameId?.let { id -> AlertDialog(onDismissRequest = { renameId = null }, title = { Text("Rename backup") },
+        text = { OutlinedTextField(renameText, { renameText = it }, label = { Text("Backup name") }, singleLine = true) },
+        confirmButton = { Button({ renameId = null; model.renameBackup(id, renameText) }, enabled = renameText.isNotBlank()) { Text("Save") } },
+        dismissButton = { TextButton({ renameId = null }) { Text("Cancel") } }) }
 }
 
 @Composable private fun Settings(model: AssistantModel, modifier: Modifier) {
@@ -433,57 +433,57 @@ private val workspaceSections = listOf(
     var backupLimit by remember(state.backupLimit) { mutableStateOf(if (state.backupLimit == 0) "" else state.backupLimit.toString()) }
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Panel {
-            Text("公共设置", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("当前游戏：${state.packageName}", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton({ model.tab(WorkspaceTabs.saves) }, enabled = !state.busy) { Text("选择游戏与扫描存档") }
-            Button({ model.page(AssistantPage.BACKUPS) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("settings-backups")) { Text("备份与恢复${if (state.pending.isNotEmpty()) " · 有待恢复事务" else ""}") }
+            Text("General settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Current game: ${state.packageName}", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton({ model.tab(WorkspaceTabs.saves) }, enabled = !state.busy) { Text("Choose a game and scan saves") }
+            Button({ model.page(AssistantPage.BACKUPS) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth().testTag("settings-backups")) { Text("Backup & restore${if (state.pending.isNotEmpty()) " · pending restore" else ""}") }
         } }
-        item { Panel("备份保留") {
-            Text("默认不限数量。上限按游戏分别计算，本地快照与修改前原件合计；保存后立即删除超出的最旧备份。未完成事务和外部导出副本不参与清理。", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(backupLimit, { backupLimit = it }, label = { Text("保留上限（留空或 0 表示不限）") },
+        item { Panel("Backup retention") {
+            Text("Unlimited by default. The limit is counted per game and includes local snapshots plus pre-change originals; when you save, the oldest backups over the limit are deleted immediately. Unfinished transactions and external exported copies are not cleaned up.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(backupLimit, { backupLimit = it }, label = { Text("Retention limit (leave blank or 0 for unlimited)") },
                 singleLine = true, enabled = !state.busy, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-            OutlinedButton({ model.backupLimit(backupLimit) }, enabled = !state.busy) { Text("保存保留上限") }
+            OutlinedButton({ model.backupLimit(backupLimit) }, enabled = !state.busy) { Text("Save retention limit") }
         } }
-        item { Panel("存档访问方式") {
+        item { Panel("Save access method") {
             AccessBackend.entries.forEach { backend ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = state.accessBackend == backend,
                         onClick = { model.accessBackend(backend) }, enabled = !state.busy && state.pending.isEmpty(),
                         modifier = Modifier.testTag("access-${backend.id}"))
-                    Text(if (backend == AccessBackend.NATIVE_ROOT) "原生 Root（默认）" else "Shizuku Root（备选）")
+                    Text(if (backend == AccessBackend.NATIVE_ROOT) "Native Root (default)" else "Shizuku Root (alternative)")
                 }
             }
-            Text("Shizuku Root 需要另外安装 Shizuku，并通过 Root 启动。", style = MaterialTheme.typography.bodySmall)
+            Text("Shizuku Root requires installing Shizuku separately and launching it through Root.", style = MaterialTheme.typography.bodySmall)
             Text(state.accessStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("access-status"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ model.checkAccess() }, enabled = !state.busy) { Text("检查／重试") }
+                OutlinedButton({ model.checkAccess() }, enabled = !state.busy) { Text("Check / retry") }
                 if (state.accessBackend == AccessBackend.SHIZUKU_ROOT) {
-                    OutlinedButton({ model.checkAccess(requestPermission = true) }, enabled = !state.busy) { Text("授权 Shizuku") }
+                    OutlinedButton({ model.checkAccess(requestPermission = true) }, enabled = !state.busy) { Text("Grant Shizuku access") }
                 }
             }
-            if (state.pending.isNotEmpty()) Text("有未完成事务，请先使用原访问方式恢复。", style = MaterialTheme.typography.bodySmall)
+            if (state.pending.isNotEmpty()) Text("There is an unfinished transaction. Restore it using the original access method first.", style = MaterialTheme.typography.bodySmall)
             if (state.accessDiagnostic.isNotEmpty()) {
-                TextButton({ showDiagnostic = !showDiagnostic }) { Text(if (showDiagnostic) "收起本地诊断" else "查看本地诊断") }
+                TextButton({ showDiagnostic = !showDiagnostic }) { Text(if (showDiagnostic) "Hide local diagnostics" else "View local diagnostics") }
                 if (showDiagnostic) {
                     Text(state.accessDiagnostic, style = MaterialTheme.typography.bodySmall)
                     TextButton({
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("存档访问诊断", state.accessDiagnostic))
-                        model.notice("本地诊断已复制。")
-                    }) { Text("复制诊断") }
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Save access diagnostics", state.accessDiagnostic))
+                        model.notice("Local diagnostics copied.")
+                    }) { Text("Copy diagnostics") }
                 }
             }
         } }
         item { Panel {
-            Text("启动与模式", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            CheckLine("记住上次使用的模式", state.rememberMode, !state.busy, model::rememberMode)
-            OutlinedButton(model::guide, enabled = !state.busy) { Text("重新查看入口引导") }
+            Text("Startup and modes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            CheckLine("Remember the last mode used", state.rememberMode, !state.busy, model::rememberMode)
+            OutlinedButton(model::guide, enabled = !state.busy) { Text("Show the intro guide again") }
         } }
         item { Panel {
-            Text("共同的边界", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("各模式共用备份与写回校验。快速模式按类别修改，专家模式逐项选择，自由编辑通过外部应用修改文件；自由编辑不检查业务字段关系；新旧格式按各自原编码写回。")
-            if (!state.personalUseAccepted) OutlinedButton(model::requestConsent) { Text("确认个人使用约定") }
-            Text("本地运行，无联网权限", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Shared boundaries", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("All modes share backups and write-back verification. Quick Mode edits by category, Expert Mode selects item by item, and Free Edit modifies files through an external app; Free Edit does not check business-field relationships. Old and new formats are written back in their original encoding.")
+            if (!state.personalUseAccepted) OutlinedButton(model::requestConsent) { Text("Confirm personal use terms") }
+            Text("Runs locally with no network access", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } }
     }
 }
@@ -492,22 +492,22 @@ private val workspaceSections = listOf(
     val state = model.state
     var expanded by remember(state.preview) { mutableStateOf(false) }
     val readingNote = if (state.previewMode == AssistantMode.FREE) {
-        if (state.freeSession?.keepReadingModes == true) "保留读取模式；导入 XML 中显式修改的开关按修改值写回。"
-        else "仅旧格式来源：对应账号已有读取开关设为 0，缺失键不新增。"
-    } else if (state.previewDataMode == SaveDataMode.MODERN) "保留 OpenRijTest、OpenNewtonJsonTest 两个读取键的原值，缺失键不新增。"
-        else "对应账号已有读取开关设为 0，缺失键不新增。"
-    state.preview?.let { patch -> AlertDialog(onDismissRequest = model::dismiss, title = { FeatureTitle("确认本次修改", HelpTopic("修改说明", "目标版本：${state.snapshot?.packageName}\n\n请先保存并彻底退出游戏。应用前检查游戏进程、核对原件、创建备份并写入；游戏中途启动时停止操作并保留恢复记录。$readingNote 切换格式会清空待修改内容和旧预览。")) }, text = {
+        if (state.freeSession?.keepReadingModes == true) "Keep read mode; switches explicitly changed in the imported XML are written back with the changed values."
+        else "For legacy-format sources only: existing read switches for the matching account are set to 0; missing keys are not added."
+    } else if (state.previewDataMode == SaveDataMode.MODERN) "Keep the original values of the OpenRijTest and OpenNewtonJsonTest read keys; missing keys are not added."
+        else "Existing read switches for the matching account are set to 0; missing keys are not added."
+    state.preview?.let { patch -> AlertDialog(onDismissRequest = model::dismiss, title = { FeatureTitle("Confirm changes", HelpTopic("Change details", "Target version: ${state.snapshot?.packageName}\n\nSave and fully quit the game first. Before applying, the app checks the game process, verifies the originals, creates a backup, and writes; if the game starts midway, it stops and keeps a recovery record. $readingNote Switching formats clears pending changes and the old preview.")) }, text = {
         LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Text("${state.previewMode?.label.orEmpty()}\n将修改 ${patch.outputs.size} 份存档，修改前会自动备份。") }
+            item { Text("${state.previewMode?.label.orEmpty()}\nWill modify ${patch.outputs.size} save files. A backup is created automatically before changes.") }
             if (state.previewMode != AssistantMode.FREE) item {
-                Text("本次格式：${state.previewDataMode?.extension.orEmpty()}\n$readingNote")
+                Text("Format: ${state.previewDataMode?.extension.orEmpty()}\n$readingNote")
             }
-            if (state.previewMode == AssistantMode.FREE) item { Text("仅检查格式与编码，不修正字段、镜像或分片关系。游戏能否加载用户修改后的内容，由用户自行判断。") }
-            items(patch.sections.entries.toList()) { (name, entries) -> Text("$name：${entries.size} 项变化", fontWeight = FontWeight.Bold) }
-            item { TextButton({ expanded = !expanded }) { Text(if (expanded) "收起逐项变化" else "展开 ${patch.changes.size} 项变化") } }
+            if (state.previewMode == AssistantMode.FREE) item { Text("Checks format and encoding only; it does not fix field, mirror, or shard relationships. Whether the game can load your modified content is up to you to determine.") }
+            items(patch.sections.entries.toList()) { (name, entries) -> Text("$name: ${entries.size} changes", fontWeight = FontWeight.Bold) }
+            item { TextButton({ expanded = !expanded }) { Text(if (expanded) "Hide item changes" else "Show ${patch.changes.size} changes") } }
             if (expanded) items(patch.changes) { Text("• $it", style = MaterialTheme.typography.bodySmall) }
         }
-    }, confirmButton = { Button(model::apply, enabled = !state.busy) { Text("备份并应用") } }, dismissButton = { TextButton(model::dismiss) { Text("取消") } }) }
+    }, confirmButton = { Button(model::apply, enabled = !state.busy) { Text("Back up and apply") } }, dismissButton = { TextButton(model::dismiss) { Text("Cancel") } }) }
 }
 
 @Composable internal fun ApplyOutcomeDialog(outcome: ApplyOutcome, onDismiss: () -> Unit) {
@@ -524,7 +524,7 @@ private val workspaceSections = listOf(
                     Text(if (outcome.succeeded) "✓" else "!", color = accent, fontSize = 56.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.testTag("apply-outcome-symbol"))
                 }
-                Text(if (outcome.succeeded) "修改成功" else "修改未完成", style = MaterialTheme.typography.headlineSmall,
+                Text(if (outcome.succeeded) "Changes applied" else "Changes not completed", style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold)
             }
         },
@@ -532,23 +532,23 @@ private val workspaceSections = listOf(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(outcome.packageName, style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (outcome.succeeded) "${outcome.fileCount} 个文件已写入并校验。请进入游戏确认显示结果。"
-                    else "本次事务没有完成，请查看失败原因和备份状态。")
+                Text(if (outcome.succeeded) "${outcome.fileCount} files written and verified. Open the game to confirm the result."
+                    else "This transaction did not complete. Check the failure reason and backup status.")
                 TextButton({ expanded = !expanded }, modifier = Modifier.testTag("apply-outcome-toggle")) {
-                    Text(if (expanded) "收起详细信息" else "展开详细信息")
+                    Text(if (expanded) "Hide details" else "Show details")
                 }
                 if (expanded) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 280.dp).testTag("apply-outcome-details"),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { Text("成功项（${outcome.successful.size}）", fontWeight = FontWeight.SemiBold) }
+                    item { Text("Succeeded (${outcome.successful.size})", fontWeight = FontWeight.SemiBold) }
                     items(outcome.successful) { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    item { Text("失败项（${outcome.failed.size}）", fontWeight = FontWeight.SemiBold,
+                    item { Text("Failed (${outcome.failed.size})", fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 6.dp)) }
-                    if (outcome.failed.isEmpty()) item { Text("无", style = MaterialTheme.typography.bodySmall) }
+                    if (outcome.failed.isEmpty()) item { Text("None", style = MaterialTheme.typography.bodySmall) }
                     else items(outcome.failed) { Text(it, style = MaterialTheme.typography.bodySmall, color = accent) }
                 }
             }
         },
-        confirmButton = { Button(onDismiss) { Text("完成") } }
+        confirmButton = { Button(onDismiss) { Text("Done") } }
     )
 }
 

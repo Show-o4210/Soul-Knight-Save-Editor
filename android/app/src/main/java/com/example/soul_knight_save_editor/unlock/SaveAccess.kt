@@ -3,7 +3,7 @@ package com.example.soul_knight_save_editor.unlock
 import java.util.concurrent.TimeUnit
 
 enum class AccessBackend(val id: String, val label: String) {
-    NATIVE_ROOT("native-root", "原生 Root"), SHIZUKU_ROOT("shizuku-root", "Shizuku Root");
+    NATIVE_ROOT("native-root", "Native Root"), SHIZUKU_ROOT("shizuku-root", "Shizuku Root");
     companion object { fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: NATIVE_ROOT }
 }
 
@@ -15,8 +15,8 @@ enum class AccessFailureKind {
 /** Diagnostic data never contains commands, save paths, file bodies or account identifiers. */
 data class AccessDiagnostic(val backend: AccessBackend, val stage: String, val packageName: String?, val user: Int?,
     val identity: String, val exitCode: Int?, val elapsedMillis: Long, val mergedOutput: String) {
-    fun render(): String = "后端：${backend.label}\n阶段：$stage\n目标包：${packageName ?: "未指定"}\nAndroid 用户：${user ?: "未指定"}" +
-        "\n实际身份：$identity\n退出码：${exitCode ?: "未取得"}\n耗时：${elapsedMillis} ms\n合并输出（已脱敏）：\n${mergedOutput.take(1536)}"
+    fun render(): String = "Backend: ${backend.label}\nStage: $stage\nTarget package: ${packageName ?: "unspecified"}\nAndroid user: ${user ?: "unspecified"}" +
+        "\nActual identity: $identity\nExit code: ${exitCode ?: "not available"}\nElapsed: ${elapsedMillis} ms\nMerged output (redacted):\n${mergedOutput.take(1536)}"
 }
 
 class AccessFailure(val kind: AccessFailureKind, message: String, val diagnostic: AccessDiagnostic? = null,
@@ -48,7 +48,7 @@ abstract class BaseSaveAccess(final override val backend: AccessBackend) : SaveA
     protected open fun readNowNanos(): Long = System.nanoTime()
     protected fun checkCancellation() {
         if (readDeadline != 0L && readNowNanos() >= readDeadline)
-            throw AccessFailure(AccessFailureKind.TIMEOUT, "读取操作超时，请保持游戏关闭后重试")
+            throw AccessFailure(AccessFailureKind.TIMEOUT, "Read operation timed out. Keep the game closed and try again")
         if (cancellation?.invoke() == true) throw DiscoveryCancelled()
     }
     protected fun remainingReadMillis(maximumMillis: Long): Long {
@@ -70,20 +70,20 @@ abstract class BaseSaveAccess(final override val backend: AccessBackend) : SaveA
     final override fun freeSnapshot(packageName: String, user: Int): SaveSnapshot = reading {
         val root = SaveLayout.root(packageName, user)
         stop(packageName, user)
-        require(exists(root)) { "未找到所选版本的数据，请切换游戏版本，或扫描全部游戏版本后再读取。" }
+        require(exists(root)) { "No data was found for the selected version. Switch game versions, or scan all game versions and load again." }
         val paths = backupPaths(packageName, user)
-        require(paths.size <= 120) { ".data 文件数量超过当前支持范围" }
+        require(paths.size <= 120) { "The number of .data files exceeds the supported range" }
         var total = 0L
         fun readBounded(path: String): SaveFile = readBackup(path).also {
             total += it.bytes.size
-            require(total <= BackupArchive.MAX_TOTAL_BYTES) { "本地文件总量超过 64 MiB" }
+            require(total <= BackupArchive.MAX_TOTAL_BYTES) { "The total local file size exceeds 64 MiB" }
         }
         val data = paths.map(::readBounded)
         val prefsPaths = list(root, SaveSource.PREFS)
-        require(prefsPaths.size <= 128) { "配置文件过多" }
+        require(prefsPaths.size <= 128) { "Too many config files" }
         val prefs = prefsPaths.map(::readBounded)
-        require(data.isNotEmpty() || prefs.isNotEmpty()) { "没有找到 .data 或 XML 文件，请先在游戏中生成存档" }
-        require(data.size + prefs.size <= 128) { "文件数量超过当前支持范围" }
+        require(data.isNotEmpty() || prefs.isNotEmpty()) { "No .data or XML files were found. Create a save in the game first" }
+        require(data.size + prefs.size <= 128) { "The number of files exceeds the supported range" }
         val payload = BackupPayload(packageName, user, data + prefs)
         BackupArchive.validate(payload)
         SaveReadConsistency.verify(packageName, user, payload.files, ::stop, ::readBackup)
@@ -98,12 +98,12 @@ abstract class BaseSaveAccess(final override val backend: AccessBackend) : SaveA
     }
     final override fun discover(user: Int, preferred: String, ownPackage: String, isCancelled: () -> Boolean,
         progress: (DiscoveryProgress) -> Unit, found: (GameCandidate) -> Unit): DiscoveryProgress {
-        require(user >= 0 && SaveLayout.packagePattern.matches(preferred) && SaveLayout.packagePattern.matches(ownPackage)) { "包名或 Android 用户编号无效" }
+        require(user >= 0 && SaveLayout.packagePattern.matches(preferred) && SaveLayout.packagePattern.matches(ownPackage)) { "Invalid package name or Android user ID" }
         cancellation = isCancelled
         try {
             ensureReady()
             val candidates = SaveDiscovery.packages(packages(user), preferred, ownPackage)
-            require(candidates.size <= SaveDiscovery.MAX_PACKAGES) { "已安装应用超过搜索上限，请手动填写目标包名" }
+            require(candidates.size <= SaveDiscovery.MAX_PACKAGES) { "More installed apps than the search limit. Enter the target package name manually" }
             var state = DiscoveryProgress(total = candidates.size)
             val deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
             progress(state)
@@ -120,19 +120,19 @@ abstract class BaseSaveAccess(final override val backend: AccessBackend) : SaveA
                         if (System.nanoTime() >= deadline) { incomplete = true; break }
                         try {
                             val name = path.substringAfterLast('/')
-                            if (name.endsWith(".xml") && "XML 角色／皮肤特征" in evidence || name.startsWith("item_data") && "物品分片结构" in evidence) continue
+                            if (name.endsWith(".xml") && "XML hero/skin signature" in evidence || name.startsWith("item_data") && "Item shard structure" in evidence) continue
                             val bytes = read(path).bytes
                             when {
-                                name.endsWith(".xml") && SaveDiscovery.xml(bytes) -> evidence += "XML 角色／皮肤特征"
-                                name == "game.data" && SaveDiscovery.game(bytes) -> evidence += "game 角色／皮肤结构"
-                                EditEngine.itemAccount(path) != null && SaveDiscovery.item(bytes) -> evidence += "物品分片结构"
+                                name.endsWith(".xml") && SaveDiscovery.xml(bytes) -> evidence += "XML hero/skin signature"
+                                name == "game.data" && SaveDiscovery.game(bytes) -> evidence += "game hero/skin structure"
+                                EditEngine.itemAccount(path) != null && SaveDiscovery.item(bytes) -> evidence += "Item shard structure"
                             }
                         } catch (error: DiscoveryCancelled) { throw error }
                         catch (error: Exception) { rethrowConnectionFailure(error); incomplete = true }
                     }
                     if (evidence.isNotEmpty()) {
                         stop(pkg, user)
-                        val version = try { version(pkg) } catch (error: Exception) { rethrowConnectionFailure(error); "未知版本" }
+                        val version = try { version(pkg) } catch (error: Exception) { rethrowConnectionFailure(error); "Unknown version" }
                         checkCancellation()
                         found(GameCandidate(pkg, version = version, evidence = evidence.toList()))
                     }
@@ -156,13 +156,13 @@ abstract class BaseSaveAccess(final override val backend: AccessBackend) : SaveA
     final override fun backup(packageName: String, user: Int): BackupPayload = reading {
         val snapshot = scan(packageName, user)
         val paths = backupPaths(packageName, user)
-        require(paths.size < 128) { "本地文件过多，暂不创建备份" }
+        require(paths.size < 128) { "Too many local files; no backup will be created" }
         val files = listOfNotNull(snapshot.prefs).toMutableList()
         var total = files.sumOf { it.bytes.size.toLong() }
         paths.forEach { path ->
             val file = readBackup(path)
             total += file.bytes.size
-            require(total <= BackupArchive.MAX_TOTAL_BYTES) { "本地存档超过当前备份大小限制" }
+            require(total <= BackupArchive.MAX_TOTAL_BYTES) { "The local save exceeds the current backup size limit" }
             files += file
         }
         SaveReadConsistency.verify(packageName, user, files, ::stop, ::readBackup)

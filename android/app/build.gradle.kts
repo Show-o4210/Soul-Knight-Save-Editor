@@ -32,11 +32,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.soul_knight_save_editor"
+        applicationId = "com.example.soul_knight_save_editor.en"
         minSdk = 24
         targetSdk = 36
         versionCode = 30
-        versionName = "2.0.5-rc05"
+        versionName = "2.0.5-rc05-en1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

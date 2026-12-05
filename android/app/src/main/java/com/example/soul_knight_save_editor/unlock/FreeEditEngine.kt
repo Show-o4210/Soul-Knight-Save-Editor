@@ -3,9 +3,9 @@ package com.example.soul_knight_save_editor.unlock
 import kotlinx.serialization.json.*
 
 enum class FreeCodec(val label: String, val extension: String) {
-    GAME_JSON("XOR JSON", "json"), ITEM_JSON("物品 JSON · 保留原编码", "json"), STATISTIC_JSON("统计 JSON · 保留原编码", "json"),
-    PLAIN_JSON("明文 JSON", "json"), RAW("未识别编码 · 原始字节", "bin"),
-    PREFS_XML("XML 配置 · 保留原文", "xml")
+    GAME_JSON("XOR JSON", "json"), ITEM_JSON("Item JSON · keep original encoding", "json"), STATISTIC_JSON("Statistics JSON · keep original encoding", "json"),
+    PLAIN_JSON("Plain-text JSON", "json"), RAW("Unrecognized encoding · raw bytes", "bin"),
+    PREFS_XML("XML config · keep original text", "xml")
 }
 data class FreeSource(val path: String, val codec: FreeCodec)
 data class FreeEditEntry(val path: String, val name: String, val codec: FreeCodec, val plainHash: String, val account: String?)
@@ -58,8 +58,8 @@ object FreeEditEngine {
         FreeCodec.ITEM_JSON -> ItemCodec.decode(bytes)
         FreeCodec.STATISTIC_JSON -> StatisticCodec.decode(bytes)
         FreeCodec.PLAIN_JSON -> root(bytes)
-        FreeCodec.RAW -> error("原始字节没有 JSON 结构")
-        FreeCodec.PREFS_XML -> error("XML 配置没有 JSON 结构")
+        FreeCodec.RAW -> error("The raw bytes have no JSON structure")
+        FreeCodec.PREFS_XML -> error("XML config has no JSON structure")
     }
     fun detect(file: SaveFile): FreeCodec = if (isXml(file.path)) FreeCodec.PREFS_XML else FreeCodec.entries.filter {
         it != FreeCodec.RAW && it != FreeCodec.PREFS_XML
@@ -92,23 +92,23 @@ object FreeEditEngine {
         return output.toString()
     }
     private fun validateXml(bytes: ByteArray) {
-        require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "XML 文件为空或超过大小限制" }
+        require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "The XML file is empty or exceeds the size limit" }
         try { UnlockEngine.prefs(bytes) }
-        catch (error: Exception) { throw IllegalArgumentException("XML 配置格式无效：${error.message}", error) }
+        catch (error: Exception) { throw IllegalArgumentException("Invalid XML config format: ${error.message}", error) }
     }
     fun plain(file: SaveFile, codec: FreeCodec): ByteArray = when (codec) {
         FreeCodec.RAW -> file.bytes.copyOf()
         FreeCodec.PREFS_XML -> file.bytes.copyOf().also(::validateXml)
         else -> pretty(decode(file.bytes, codec)).toByteArray(Charsets.UTF_8).also {
-            require(it.size in 1..UnlockEngine.MAX_BYTES) { "解码后的文本过大：${file.path.substringAfterLast('/')}" }
+            require(it.size in 1..UnlockEngine.MAX_BYTES) { "Decoded text is too large: ${file.path.substringAfterLast('/')}" }
         }
     }
     fun create(snapshot: SaveSnapshot, selected: Set<String>, account: String?, directory: String): Pair<FreeEditSession, List<FreeDocument>> {
-        require(selected.isNotEmpty()) { "请先选择要导出的 .data、.data.new 或 XML 文件" }
-        require(selected.all { path -> snapshot.files.any { it.path == path && exportable(it) } }) { "导出目标不在当前读取结果中" }
+        require(selected.isNotEmpty()) { "Select the .data, .data.new, or XML file to export first" }
+        require(selected.all { path -> snapshot.files.any { it.path == path && exportable(it) } }) { "The export target is not in the current read results" }
         BackupArchive.validate(BackupPayload(snapshot.packageName, snapshot.user, snapshot.files))
         val accounts = accounts(snapshot)
-        require(account == null || account in accounts) { "读取开关账号不在当前存档中" }
+        require(account == null || account in accounts) { "The reading flag account is not in the current save" }
         // Keep an existing native counterpart privately even when only one format is exported.
         val baselinePaths = selected + selected.mapNotNull(::pairedPath)
         val files = snapshot.files.filter { it.path in baselinePaths || it.path.contains("/shared_prefs/") }
@@ -119,7 +119,7 @@ object FreeEditEngine {
             val codec = detect(file)
             val bytes = plain(file, codec)
             val boundAccount = if (codec == FreeCodec.PREFS_XML) null else shardAccount(file.path) ?: account ?: accounts.singleOrNull()
-            require(codec == FreeCodec.PREFS_XML || boundAccount != null || accounts.size <= 1) { "请先选择此批文件对应的读取开关账号" }
+            require(codec == FreeCodec.PREFS_XML || boundAccount != null || accounts.size <= 1) { "Select the reading-flag account for this batch of files first" }
             val suffix = if (codec == FreeCodec.PREFS_XML) "" else ".${codec.extension}"
             val name = "${index.toString().padStart(3, '0')}_${file.path.substringAfterLast('/')}$suffix"
             entries += FreeEditEntry(file.path, name, codec, UnlockEngine.sha(bytes), boundAccount)
@@ -147,24 +147,24 @@ object FreeEditEngine {
     }
 
     fun match(session: FreeEditSession, documents: List<FreeDocument>): FreeImportReview {
-        require(documents.size <= 256 && documents.map { it.id }.distinct().size == documents.size) { "导入文件过多或重复" }
-        require(documents.all { it.bytes.size in 1..UnlockEngine.MAX_BYTES } && documents.sumOf { it.bytes.size.toLong() } <= BackupArchive.MAX_TOTAL_BYTES) { "导入文件大小超出限制" }
+        require(documents.size <= 256 && documents.map { it.id }.distinct().size == documents.size) { "Too many import files, or duplicates" }
+        require(documents.all { it.bytes.size in 1..UnlockEngine.MAX_BYTES } && documents.sumOf { it.bytes.size.toLong() } <= BackupArchive.MAX_TOTAL_BYTES) { "The import file exceeds the size limit" }
         val matched = session.entries.associateWith { mutableListOf<FreeCandidate>() }
         val ignored = mutableListOf<String>()
         documents.forEach { document ->
             var candidates = session.entries.filter { it.plainHash == document.hash }
-            var reason = "哈希"
+            var reason = "Hash"
             if (candidates.size > 1) {
                 val named = named(document.name, candidates, true)
                 if (named.size == 1) candidates = named
             }
             if (candidates.isEmpty()) {
-                reason = "文件名前缀"
+                reason = "File name prefix"
                 candidates = named(document.name, session.entries, true)
                 if (candidates.isEmpty()) candidates = named(document.name, session.entries, false)
             }
             if (candidates.size == 1) matched.getValue(candidates.single()) += FreeCandidate(document, reason)
-            else ignored += document.name + if (candidates.size > 1) "（对应关系不唯一）" else "（未匹配）"
+            else ignored += document.name + if (candidates.size > 1) "(mapping is not unique)" else "(unmatched)"
         }
         return FreeImportReview(session.entries.map { entry ->
             val candidates = matched.getValue(entry).sortedWith(compareBy<FreeCandidate> { it.document.name != entry.name }.thenBy { it.document.name })
@@ -179,8 +179,8 @@ object FreeEditEngine {
     }
 
     fun plan(session: FreeEditSession, review: FreeImportReview): SavePlan {
-        require(review.unresolved == 0) { "多个修改版本无法唯一判断，请先选择使用哪一份" }
-        require(review.matches.map { it.entry } == session.entries) { "导入预览不属于当前导出记录" }
+        require(review.unresolved == 0) { "Multiple modified versions cannot be told apart. Choose which one to use" }
+        require(review.matches.map { it.entry } == session.entries) { "The import preview does not belong to the current export record" }
         val outputs = linkedMapOf<String, ByteArray>()
         val changes = mutableListOf<String>()
         val affected = mutableSetOf<String>()
@@ -203,9 +203,9 @@ object FreeEditEngine {
                     FreeCodec.PLAIN_JSON -> document.bytes
                     FreeCodec.RAW -> error("unreachable")
                     FreeCodec.PREFS_XML -> error("unreachable")
-                }.also { require(decode(it, codec) == edited) { "重新编码校验失败" } }
+                }.also { require(decode(it, codec) == edited) { "Re-encoding verification failed" } }
             }
-            require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "编码后的文件超过大小限制" }
+            require(bytes.size in 1..UnlockEngine.MAX_BYTES) { "Encoded file exceeds the size limit" }
             if (!bytes.contentEquals(original.bytes)) {
                 outputs[original.path] = bytes
                 match.entry.account?.let(affected::add)
@@ -213,12 +213,12 @@ object FreeEditEngine {
                     affected += xmlAccounts(original.bytes)
                     affected += xmlAccounts(bytes)
                 }
-                changes += "${document.name} → ${original.path.substringAfterLast('/')}（${match.chosen!!.matchedBy}匹配，${bytes.size} 字节）"
+                changes += "${document.name} → ${original.path.substringAfterLast('/')} (matched by ${match.chosen!!.matchedBy}, ${bytes.size} bytes)"
             }
         }
         syncPairs(session, jsonEdits, outputs, changes, affected)
         val flags = mutableListOf<String>()
-        if (outputs.isNotEmpty() && session.keepReadingModes) flags += "来源包含新格式分片：保留读取模式及导入 XML 中显式修改的开关值"
+        if (outputs.isNotEmpty() && session.keepReadingModes) flags += "Source contains new-format shards: the reading mode and explicitly edited switch values in the imported XML are kept"
         if (outputs.isNotEmpty() && !session.keepReadingModes) session.snapshot.files.filter { it.path.contains("/shared_prefs/") }.forEach { prefs ->
             // User-edited XML is the base. Applying reading flags to the old original
             // would otherwise silently discard every imported XML change.
@@ -233,7 +233,7 @@ object FreeEditEngine {
             }
             if (!bytes.contentEquals(prefs.bytes)) outputs[prefs.path] = bytes else outputs.remove(prefs.path)
         }
-        return SavePlan(outputs, changes + flags, mapOf("自由编辑文件" to changes, "读取来源" to flags).filterValues { it.isNotEmpty() })
+        return SavePlan(outputs, changes + flags, mapOf("Free Edit file" to changes, "Read source" to flags).filterValues { it.isNotEmpty() })
     }
 
     private data class Delta(val path: List<String>, val value: JsonElement?)
@@ -256,7 +256,7 @@ object FreeEditEngine {
         } else {
             val child = values[field]
             if (child == null && delta.value == null) return root
-            require(child == null || child is JsonObject) { "对应的新旧分片字段结构不同，无法同步本次自由编辑；请核对两份文件" }
+            require(child == null || child is JsonObject) { "The old and new shards have different field structures, so these Free Edit changes cannot be synced. Check both files" }
             values[field] = applyDelta(child as? JsonObject ?: JsonObject(emptyMap()), delta, depth + 1)
         }
         return JsonObject(values)
@@ -266,7 +266,7 @@ object FreeEditEngine {
         FreeCodec.ITEM_JSON -> ItemCodec.encode(root, original.bytes)
         FreeCodec.STATISTIC_JSON -> StatisticCodec.encode(root, original.bytes)
         FreeCodec.PLAIN_JSON -> root.toString().toByteArray(Charsets.UTF_8)
-        else -> error("此编码不支持分片同步")
+        else -> error("This encoding does not support shard sync")
     }
 
     /** Apply only exported JSON changes to each captured format; unrelated fields retain their own baseline. */
@@ -282,14 +282,14 @@ object FreeEditEngine {
             val pair = listOf(source, other)
             val codecs = pair.associate { it.path to detect(it) }
             if (codecs.values.any { it !in setOf(FreeCodec.ITEM_JSON, FreeCodec.STATISTIC_JSON, FreeCodec.PLAIN_JSON) }) {
-                changes += "${other.path.substringAfterLast('/')}：对应编码未识别，已保留原样；请自行核对新旧分片"
+                changes += "${other.path.substringAfterLast('/')}: encoding not recognized, content kept as-is; check the old and new shards yourself"
                 return@forEach
             }
             val original = pair.associate { it.path to decode(it.bytes, codecs.getValue(it.path)) }
             val updates = pair.mapNotNull { file -> edits[file.path]?.let { deltas(original.getValue(file.path), it) } }
             if (updates.size == 2) updates[0].forEach { first -> updates[1].forEach { second ->
                 val overlap = first.path == second.path || first.path.take(second.path.size) == second.path || second.path.take(first.path.size) == first.path
-                require(!overlap || first == second) { "同一新旧分片的自由编辑内容冲突，请让两份文件的同一字段保持一致，或只导入一份修改" }
+                require(!overlap || first == second) { "Free Edit changes conflict between the old and new shard. Make the same field consistent in both files, or import only one set of changes" }
             } }
             val combined = updates.flatten().distinct()
             pair.forEach { file ->
@@ -297,10 +297,10 @@ object FreeEditEngine {
                 val after = combined.fold(before) { state, delta -> applyDelta(state, delta) }
                 if (after == before) outputs.remove(file.path) else {
                     val bytes = encoded(after, file, codecs.getValue(file.path))
-                    require(bytes.size in 1..UnlockEngine.MAX_BYTES && decode(bytes, codecs.getValue(file.path)) == after) { "新旧分片同步编码校验失败" }
+                    require(bytes.size in 1..UnlockEngine.MAX_BYTES && decode(bytes, codecs.getValue(file.path)) == after) { "Old/new shard sync encoding verification failed" }
                     outputs[file.path] = bytes
                     shardAccount(file.path)?.let(affected::add)
-                    if (file.path !in edits) changes += "同步已有分片 ${file.path.substringAfterLast('/')}：仅同步本次自由编辑字段，保留其余内容和原编码"
+                    if (file.path !in edits) changes += "Sync existing shard ${file.path.substringAfterLast('/')}: only the fields edited in Free Edit are synced; all other content and the original encoding are kept"
                 }
             }
         }

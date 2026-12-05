@@ -18,9 +18,9 @@ object BackupArchive {
     private fun relative(payload: BackupPayload, file: SaveFile): String {
         val prefixes = listOf("/data/user/${payload.user}/${payload.packageName}/") +
             if (payload.user == 0) listOf("/data/data/${payload.packageName}/") else emptyList()
-        val prefix = prefixes.firstOrNull { file.path.startsWith(it) } ?: error("备份文件不属于所选应用")
+        val prefix = prefixes.firstOrNull { file.path.startsWith(it) } ?: error("The backup files do not belong to the selected app")
         val path = file.path.removePrefix(prefix)
-        require(relativePath.matches(path) && ".." !in path) { "备份包含范围外文件" }
+        require(relativePath.matches(path) && ".." !in path) { "The backup contains files outside the allowed scope" }
         return path
     }
 
@@ -28,10 +28,10 @@ object BackupArchive {
         require(Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$").matches(payload.packageName) && payload.user in 0..100000)
         require(payload.kind in setOf("local-save", "pre-change"))
         require(payload.files.size in 1..128)
-        require(payload.files.all { it.bytes.size in 1..UnlockEngine.MAX_BYTES }) { "单个文件为空或超过当前备份大小限制" }
+        require(payload.files.all { it.bytes.size in 1..UnlockEngine.MAX_BYTES }) { "A file is empty or exceeds the current backup size limit" }
         require(payload.files.sumOf { it.bytes.size.toLong() } <= MAX_TOTAL_BYTES)
         val paths = payload.files.map { relative(payload, it) }
-        require(paths.distinct().size == paths.size) { "备份路径重复" }
+        require(paths.distinct().size == paths.size) { "Duplicate backup path" }
     }
 
     fun create(directory: File, payload: BackupPayload): BackupInfo {
@@ -61,7 +61,7 @@ object BackupArchive {
             zip.finish(); zip.flush(); stream.fd.sync()
         }
         verify(temporary)
-        check(temporary.renameTo(file)) { "备份保存未完成，未覆盖任何文件" }
+        check(temporary.renameTo(file)) { "The backup was not saved completely; no files were overwritten" }
         return BackupInfo(file, payload.packageName, payload.kind, now, payload.files.size)
     }
 
@@ -73,16 +73,16 @@ object BackupArchive {
         ZipInputStream(file.inputStream().buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                require(!entry.isDirectory && names.add(entry.name) && names.size <= 129) { "备份条目不合法" }
+                require(!entry.isDirectory && names.add(entry.name) && names.size <= 129) { "Invalid backup entry" }
                 val limit = if (entry.name == "manifest.json") 512 * 1024 else UnlockEngine.MAX_BYTES
-                if (entry.name != "manifest.json") require(entry.name.startsWith("payload/") && relativePath.matches(entry.name.removePrefix("payload/")) && ".." !in entry.name) { "备份路径不合法" }
+                if (entry.name != "manifest.json") require(entry.name.startsWith("payload/") && relativePath.matches(entry.name.removePrefix("payload/")) && ".." !in entry.name) { "Invalid backup path" }
                 val bytes = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val n = zip.read(buffer)
                     if (n < 0) break
                     total += n
-                    require(bytes.size() + n <= limit && total <= MAX_TOTAL_BYTES + 512 * 1024) { "备份超过支持的大小" }
+                    require(bytes.size() + n <= limit && total <= MAX_TOTAL_BYTES + 512 * 1024) { "The backup exceeds the supported size" }
                     bytes.write(buffer, 0, n)
                 }
                 if (entry.name == "manifest.json") manifest = Json.parseToJsonElement(UnlockEngine.utf8(bytes.toByteArray())).jsonObject
@@ -90,7 +90,7 @@ object BackupArchive {
                 zip.closeEntry()
             }
         }
-        val metadata = requireNotNull(manifest) { "备份缺少校验清单" }
+        val metadata = requireNotNull(manifest) { "The backup is missing its verification manifest" }
         require(metadata["schema"]?.jsonPrimitive?.int == 1)
         require(SaveLayout.packagePattern.matches(metadata.getValue("package").jsonPrimitive.content))
         require(metadata.getValue("user").jsonPrimitive.int in 0..100000)
@@ -101,7 +101,7 @@ object BackupArchive {
         require(paths.distinct().size == paths.size)
         expected.forEach { item ->
             val obj = item.jsonObject
-            require(actual[obj.getValue("path").jsonPrimitive.content] == (obj.getValue("bytes").jsonPrimitive.long to obj.getValue("sha256").jsonPrimitive.content)) { "备份校验不一致" }
+            require(actual[obj.getValue("path").jsonPrimitive.content] == (obj.getValue("bytes").jsonPrimitive.long to obj.getValue("sha256").jsonPrimitive.content)) { "Backup verification mismatch" }
         }
         return BackupInfo(file, metadata.getValue("package").jsonPrimitive.content, metadata.getValue("kind").jsonPrimitive.content,
             metadata.getValue("createdAt").jsonPrimitive.long, expected.size)
@@ -117,7 +117,7 @@ object BackupArchive {
                 val entry = item.jsonObject
                 val path = entry.getValue("path").jsonPrimitive.content
                 val bytes = zip.getInputStream(zip.getEntry("payload/$path")).use { it.readBytes() }
-                require(UnlockEngine.sha(bytes) == entry.getValue("sha256").jsonPrimitive.content) { "备份在读取期间发生变化" }
+                require(UnlockEngine.sha(bytes) == entry.getValue("sha256").jsonPrimitive.content) { "The backup changed while it was being read" }
                 SaveFile("/data/user/$user/$pkg/$path", bytes, entry.getValue("owner").jsonPrimitive.content,
                     entry.getValue("mode").jsonPrimitive.content, entry.getValue("context").jsonPrimitive.content)
             }

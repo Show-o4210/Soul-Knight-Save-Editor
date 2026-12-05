@@ -32,7 +32,7 @@ class BackupCatalog(private val journal: File) {
         var next = (labels.values.maxOfOrNull { it.number } ?: -1L) + 1L
         records.sortedWith(compareBy<BackupRecord> { it.createdAt }.thenBy { it.key }).forEach { record ->
             if (record.key !in labels) {
-                val label = Label(next, "存档#${next++}")
+                val label = Label(next, "Save#${next++}")
                 append(record.key, label)
                 labels[record.key] = label
             }
@@ -41,8 +41,8 @@ class BackupCatalog(private val journal: File) {
     }
     @Synchronized fun rename(key: String, value: String) {
         val name = value.trim()
-        require(name.isNotEmpty() && name.length <= 80 && name.none { it.isISOControl() || it in "\\/:*?\"<>|" }) { "名称须为 1～80 个字符，不能包含换行或文件名特殊字符" }
-        val old = labels()[key] ?: error("备份不存在，请刷新列表")
+        require(name.isNotEmpty() && name.length <= 80 && name.none { it.isISOControl() || it in "\\/:*?\"<>|" }) { "Name must be 1–80 characters and must not contain line breaks or special filename characters" }
+        val old = labels()[key] ?: error("Backup not found. Please refresh the list")
         append(key, old.copy(name = name))
     }
     companion object {
